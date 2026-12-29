@@ -44,7 +44,16 @@ test('聚合平台仅给已有可用语言模型增加渠道，保留平台自�
   const ids = new Set(platforms.map((p) => p.id));
   assert.deepEqual(
     [...ids],
-    ['openrouter', 'siliconflow-cn', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux'],
+    [
+      'openrouter',
+      'siliconflow-cn',
+      'siliconflow',
+      'aihubmix',
+      '302ai',
+      'vercel',
+      'zenmux',
+      'opencode-go',
+    ],
   );
   const languages = new Set(
     listModels()
@@ -76,6 +85,11 @@ test('聚合平台仅给已有可用语言模型增加渠道，保留平台自�
   const kimi = listOfferings().find((o) => o.id === 'siliconflow-cn/Pro/moonshotai/Kimi-K2.6');
   assert.equal(kimi?.modelId, 'moonshotai/kimi-k2.6');
   assert.equal(kimi.apiModelId, 'Pro/moonshotai/Kimi-K2.6');
+  const go = findOfferings({ providerId: 'opencode-go' });
+  const fast = go.find((o) => o.apiModelId === 'kimi-k3.1-pro-fast');
+  assert.equal(fast?.modelId, 'moonshotai/kimi-k3.1-pro');
+  assert.equal(fast?.id, 'opencode-go/kimi-k3.1-pro-fast');
+  assert.ok(!go.some((o) => o.apiModelId === 'glm-5.2'), '不引入已弃用的套餐模型');
 });
 
 test('Meta 官方入口提供 Muse 系列和三种协议，推理可调且不能关闭', () => {

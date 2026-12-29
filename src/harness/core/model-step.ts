@@ -324,6 +324,7 @@ export async function executeModelStep(args: {
   await args.beforeRequest?.();
   if (controller.signal.aborted) return result();
   for await (const event of input.model.stream({
+    sessionId: record.sessionId,
     messages: modelMessages,
     runtimeSuffixStart: preparedMessages.length,
     ...(args.humanPrompt === undefined ? {} : { humanPrompt: args.humanPrompt }),

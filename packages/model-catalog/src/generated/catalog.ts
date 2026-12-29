@@ -1,7 +1,7 @@
 // 本文件由 scripts/build-catalog.ts 生成，请勿手工编辑。
-// 数据来源：https://models.dev/api.json（摘要 824c0e55+meta.29d93638+aggregators.29d93638）
+// 数据来源：https://models.dev/api.json（摘要 824c0e55+meta.29d93638+aggregators.29d93638+opencode-go.29d93638）
 // 上游 models.dev 依 MIT License 分发，Copyright (c) 2025 models.dev
-// 生成时间：2026-12-29T01:58:38.662Z
+// 生成时间：2026-12-29T02:10:27.532Z
 import type { CatalogSnapshot } from '../schema.ts';
 
 /** 递归冻结，防止调用方改到全局快照 */
@@ -19,11 +19,11 @@ function freeze<T>(value: T): T {
 // 数据是否合规由 scripts/validate.ts 用 Schema 实际校验。
 const raw: unknown = {
   "schemaVersion": 1,
-  "snapshotVersion": "2026-12-29+824c0e55+meta.29d93638+aggregators.29d93638",
-  "generatedAt": "2026-12-29T01:58:38.662Z",
+  "snapshotVersion": "2026-12-29+824c0e55+meta.29d93638+aggregators.29d93638+opencode-go.29d93638",
+  "generatedAt": "2026-12-29T02:10:27.532Z",
   "upstream": {
     "source": "https://models.dev/api.json",
-    "digest": "824c0e55+meta.29d93638+aggregators.29d93638"
+    "digest": "824c0e55+meta.29d93638+aggregators.29d93638+opencode-go.29d93638"
   },
   "providers": [
     {
@@ -608,6 +608,23 @@ const raw: unknown = {
       "doc": "https://docs.zenmux.ai",
       "env": [
         "ZENMUX_API_KEY"
+      ]
+    },
+    {
+      "id": "opencode-go",
+      "name": "OpenCode Go",
+      "vendor": "opencode-go",
+      "aggregator": true,
+      "sdkPackage": "@ai-sdk/openai-compatible",
+      "apiBase": "https://opencode.ai/inference/go/openai/v1",
+      "protocolBaseURLs": {
+        "chat-completions": "https://opencode.ai/inference/go/openai/v1",
+        "responses": "https://opencode.ai/inference/go/openai/v1",
+        "anthropic": "https://opencode.ai/inference/go/anthropic/v1"
+      },
+      "doc": "https://opencode.ai/v2/docs/console/go/",
+      "env": [
+        "OPENCODE_API_KEY"
       ]
     },
     {
@@ -46004,6 +46021,1377 @@ const raw: unknown = {
         "contextWindow": 8192,
         "maxInputTokens": null,
         "maxOutputTokens": 1536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/claude-haiku-5-5",
+      "providerId": "opencode-go",
+      "modelId": "anthropic/claude-haiku-5-5",
+      "apiModelId": "claude-haiku-5-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/deepseek-v4-pro",
+      "providerId": "opencode-go",
+      "modelId": "deepseek/deepseek-v4-pro",
+      "apiModelId": "deepseek-v4-pro",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/deepseek-v4.1-flash",
+      "providerId": "opencode-go",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/deepseek-v4.1-flash-fast",
+      "providerId": "opencode-go",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4.1-flash-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/glm-5.3",
+      "providerId": "opencode-go",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "glm-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/glm-5.3-fast",
+      "providerId": "opencode-go",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "glm-5.3-fast",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/glm-5.3-flash",
+      "providerId": "opencode-go",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "glm-5.3-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/glm-5.4",
+      "providerId": "opencode-go",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/gpt-5.6-luna",
+      "providerId": "opencode-go",
+      "modelId": "openai/gpt-5.6-luna",
+      "apiModelId": "gpt-5.6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/gpt-6-luna",
+      "providerId": "opencode-go",
+      "modelId": "openai/gpt-6-luna",
+      "apiModelId": "gpt-6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/grok-4.7",
+      "providerId": "opencode-go",
+      "modelId": "xai/grok-4.7",
+      "apiModelId": "grok-4.7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/kimi-k3",
+      "providerId": "opencode-go",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "kimi-k3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/kimi-k3.1-pro",
+      "providerId": "opencode-go",
+      "modelId": "moonshotai/kimi-k3.1-pro",
+      "apiModelId": "kimi-k3.1-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/kimi-k3.1-pro-fast",
+      "providerId": "opencode-go",
+      "modelId": "moonshotai/kimi-k3.1-pro",
+      "apiModelId": "kimi-k3.1-pro-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/mimo-v2.6-flash",
+      "providerId": "opencode-go",
+      "modelId": "xiaomi/mimo-v2.6-flash",
+      "apiModelId": "mimo-v2.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/mimo-v2.6-pro",
+      "providerId": "opencode-go",
+      "modelId": "xiaomi/mimo-v2.6-pro",
+      "apiModelId": "mimo-v2.6-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/minimax-m3",
+      "providerId": "opencode-go",
+      "modelId": "minimax/MiniMax-M3",
+      "apiModelId": "minimax-m3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/minimax-m3.1-flash",
+      "providerId": "opencode-go",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "minimax-m3.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/minimax-m4",
+      "providerId": "opencode-go",
+      "modelId": "minimax/MiniMax-M4",
+      "apiModelId": "minimax-m4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/muse-ember-1.1",
+      "providerId": "opencode-go",
+      "modelId": "meta/muse-ember-1.1",
+      "apiModelId": "muse-ember-1.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 270000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/qwen3.7-plus",
+      "providerId": "opencode-go",
+      "modelId": "alibaba/qwen3.7-plus",
+      "apiModelId": "qwen3.7-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/qwen3.8-flash",
+      "providerId": "opencode-go",
+      "modelId": "alibaba/qwen3.8-flash",
+      "apiModelId": "qwen3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/qwen3.8-max",
+      "providerId": "opencode-go",
+      "modelId": "alibaba/qwen3.8-max",
+      "apiModelId": "qwen3.8-max",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "opencode-go/qwen4-max",
+      "providerId": "opencode-go",
+      "modelId": "alibaba/qwen4-max",
+      "apiModelId": "qwen4-max",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
       },
       "lifecycle": "active"
     },

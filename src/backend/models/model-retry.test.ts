@@ -612,6 +612,34 @@ test('模型步骤使用用户设置的时限', async () => {
   );
 });
 
+test('OpenCode Go 跨轮与重试复用会话路由标识，不随驱动重建改变', async () => {
+  const sessions: string[] = [];
+  for (let round = 0; round < 2; round++) {
+    await fixture(async ({ start, end }) => {
+      await start(
+        async (_url, init) => {
+          const headers = new Headers(init?.headers);
+          const session = headers.get('x-opencode-session');
+          assert.ok(session && /^ses_[0-9a-f]{32}$/.test(session));
+          assert.equal(headers.get('user-agent'), 'LimeA');
+          sessions.push(session);
+          if (sessions.length === 1) return busy();
+          return new Response(protocolStream('chat-completions', { chunks: ['恢复完成'] }), {
+            headers: { 'content-type': 'text/event-stream' },
+          });
+        },
+        {
+          offeringId: 'opencode-go/deepseek-v4.1-flash',
+          baseURL: 'https://opencode.ai/inference/go/openai/v1/',
+        },
+      );
+      assert.equal((await end).status, 'completed');
+    });
+  }
+  assert.equal(sessions.length, 3);
+  assert.equal(new Set(sessions).size, 1);
+});
+
 test('503 两次后成功，同一步记录三次尝试，正文不重复且安全详情可查询', async () =>
   fixture(async ({ start, end, store, events }) => {
     let calls = 0;

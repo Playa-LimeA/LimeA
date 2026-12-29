@@ -2,7 +2,7 @@
 
 模型目录在本仓库的 `packages/model-catalog` 内维护，包名仍为 `@limea/model-catalog`。应用通过包名引用公开入口；规则、生成脚本、快照校验和目录测试都随包提交，不再跨仓库同步，也不复制第二份源码。
 
-当前快照 `2026-12-29+824c0e55+meta.29d93638+aggregators.29d93638` 包含 38 个渠道、257 个模型、1011 条渠道调用记录。过滤非语言模型及已弃用、已退役的记录后，可选项为 873 条。各渠道的协议根地址仍表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径。`pnpm build:model-catalog` 把 `packages/model-catalog/src` 编译到该包的 `dist`，`dev`、`typecheck`、`build` 会先执行这一步；运行时不读取源码目录，也不在启动阶段刷新 models.dev（模型元数据来源）。
+当前快照 `2026-12-29+824c0e55+meta.29d93638+aggregators.29d93638+opencode-go.29d93638` 包含 39 个渠道、257 个模型、1035 条渠道调用记录。过滤非语言模型及已弃用、已退役的记录后，可选项为 897 条。各渠道的协议根地址仍表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径。`pnpm build:model-catalog` 把 `packages/model-catalog/src` 编译到该包的 `dist`，`dev`、`typecheck`、`build` 会先执行这一步；运行时不读取源码目录，也不在启动阶段刷新 models.dev（模型元数据来源）。
 
 上游数据变化时在该包内重新生成：`pnpm --filter @limea/model-catalog refresh:catalog` 更新快照，`validate` 校验，再随应用一起复查。被移除的旧档案项保留其参数和凭据，仍可读取、移除或替换；不会自动选用其他模型，目录已不存在的调用不能发送。
 
@@ -114,9 +114,11 @@ MiniMax 与 DeepSeek 的 Responses 接口通过 `response.reasoning_text.delta` 
 
 在“设置 → 模型设置 → 添加模型服务商”选择 Meta，填入 [Meta Model API](https://dev.meta.ai/docs/quickstart) 密钥即可保存档案。按目录中最新正式模型的规则，默认选用 Muse Ember 1.1 和 Responses 协议。可在“添加模型”里选择 [Muse Wonder、Spark 或 Ember](https://dev.meta.ai/docs/models) 的其他版本，实际访问权限取决于 Meta 账号。
 
-同一页的「聚合平台」分组提供 OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway 和 ZenMux。选择硅基流动后按密钥所属站点进入中国站或国际站。选择平台后可在「添加模型」中搜索模型名或平台模型 ID。各平台的可选模型数及协议预设见[聚合平台清单](../../packages/model-catalog/docs/模型清单.md#聚合平台)。
+同一页的「聚合平台」分组提供 OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway、ZenMux 和 OpenCode Go。选择硅基流动后按密钥所属站点进入中国站或国际站。选择平台后可在「添加模型」中搜索模型名或平台模型 ID。各平台的可选模型数及协议预设见[聚合平台清单](../../packages/model-catalog/docs/模型清单.md#聚合平台)。
 
-厂商、渠道名称及可选模型来自固定版本的模型目录，当前包含 12 个厂商和 6 个聚合平台，共 38 个渠道。同一厂商的不同渠道分别配置，也可以保存同一渠道的多套连接。`sdkPackage` 记录上游 SDK 包名，`runnableProtocols` 表示应用已安装的三个适配器，不宣称每个渠道都提供三个端点。档案存在有效模型与所选协议地址时允许选用；地址来自目录或用户明确配置，实际连通仍由模型请求验证。
+使用 [OpenCode Go](https://opencode.ai/docs/console/go/) 时，选择「聚合平台 → OpenCode Go」，填入已开通 Go 的工作区密钥。该套餐面向编程智能体，默认使用 Chat Completions。选择 Responses 或 Anthropic Messages 时，应用会切换到对应的 [Go 套餐地址](https://opencode.ai/docs/console/harnesses)。模型能否使用还取决于工作区的地区和隐私设置。
+
+厂商、渠道名称及可选模型来自固定版本的模型目录，当前包含 12 个厂商和 7 个聚合平台，共 39 个渠道。同一厂商的不同渠道分别配置，也可以保存同一渠道的多套连接。`sdkPackage` 记录上游 SDK 包名，`runnableProtocols` 表示应用已安装的三个适配器，不宣称每个渠道都提供三个端点。档案存在有效模型与所选协议地址时允许选用；地址来自目录或用户明确配置，实际连通仍由模型请求验证。
 
 可选模型按目录的 `releasedAt`（模型发布日期）从新到旧稳定排序，缺失或无效日期排到末尾，同一日期保留目录原顺序。添加模型弹窗、档案内模型清单与聊天模型选择使用统一目录顺序；展示排序不修改已有默认模型、参数或持久化清单顺序。
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import { retryWithExponentialBackoff } from '@ai-sdk/provider-utils';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
@@ -80,6 +81,7 @@ export async function summarizeContextPage(input: {
   usage?: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage;
 }> {
   const requestBudget = input.requestBudget ?? { remaining: MAX_CONTEXT_COMPACTION_REQUESTS };
+  const sessionId = randomUUID();
   const window = input.model.contextWindow ?? 8192;
   const budget = input.timeoutMs ?? MODEL_STEP_TIMEOUT_MS;
   const deadline = performance.now() + budget;
@@ -119,6 +121,7 @@ export async function summarizeContextPage(input: {
       let finished = false;
       let usage: import('../../shared/contracts/model-attempts.ts').ModelTokenUsage | undefined;
       for await (const event of input.model.stream({
+        sessionId,
         messages: [{ role: 'user', content: prompt }],
         signal,
         contextSummary: true,

@@ -27,6 +27,7 @@ import aihubmix from '../assets/model-vendors/aihubmix-color.svg?url';
 import ai302 from '../assets/model-vendors/ai302-color.svg?url';
 import vercel from '../assets/model-vendors/vercel.svg?url';
 import zenmux from '../assets/model-vendors/zenmux.svg?url';
+import opencode from '../assets/model-vendors/opencode.svg?url';
 
 const brandIcons: Record<string, BrandIconAsset> = {
   openai: { src: openai, monochrome: true },
@@ -55,6 +56,7 @@ const brandIcons: Record<string, BrandIconAsset> = {
   '302ai': { src: ai302 },
   vercel: { src: vercel, monochrome: true },
   zenmux: { src: zenmux, monochrome: true },
+  'opencode-go': { src: opencode, monochrome: true },
 };
 
 export interface ModelVendorIconProps extends BrandIconAppearance {

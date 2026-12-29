@@ -9,10 +9,10 @@
 | 项       | 值                                                                                                                |
 | -------- | ----------------------------------------------------------------------------------------------------------------- |
 | 厂商     | openai、anthropic、glm、kimi、deepseek、豆包 Seed（字节跳动）、阿里、小米、minimax、Gemini、xAI、Meta（共 12 家） |
-| 聚合平台 | OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway、ZenMux（共 6 家）                                      |
-| 渠道     | 38 个（16 个按量付费渠道 + 14 个套餐渠道 + 1 个手工维护的 Agent Plan 渠道 + 7 个聚合渠道）                        |
+| 聚合平台 | OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway、ZenMux、OpenCode Go（共 7 家）                         |
+| 渠道     | 39 个（16 个按量付费渠道 + 14 个套餐渠道 + 1 个手工维护的 Agent Plan 渠道 + 8 个聚合渠道）                        |
 | 模型     | 257 个                                                                                                            |
-| Offering | 1011 条（同一模型在不同渠道上的可调用记录，含已弃用条目）                                                         |
+| Offering | 1035 条（同一模型在不同渠道上的可调用记录，含已弃用条目）                                                         |
 
 字段含义、四层解析、协议地址与审计清单等实现细节见 [AGENT.md](./AGENT.md)；下方是按渠道整理的模型清单，维护源为 [`docs/模型清单.md`](./docs/模型清单.md)。
 
@@ -547,8 +547,9 @@
 | [302.AI](https://doc.302.ai/3704971m0)                                  | 302ai          |       84 | Chat、Messages、Responses |
 | [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis)   | vercel         |      126 | Chat、Messages、Responses |
 | [ZenMux](https://zenmux.ai/docs/guide/quickstart.html)                  | zenmux         |       63 | Chat、Messages、Responses |
+| [OpenCode Go](https://opencode.ai/docs/console/go/)                     | opencode-go    |       24 | Chat、Messages、Responses |
 
-以上 533 条记录按渠道计数。每个协议的实际可用模型取决于平台与账号权限。
+以上 557 条记录按渠道计数。每个协议的实际可用模型取决于平台与账号权限。
 
 ---
 

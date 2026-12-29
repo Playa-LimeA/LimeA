@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { ModelMessage } from 'ai';
 import type { PluginPrivateModel, JsonValue } from '@limea/plugin-api';
 import type { ModelDriver } from '../ports/model-driver.ts';
@@ -115,6 +115,7 @@ export function createPrivateModel(
           },
         ];
         const usage: JsonValue[] = [];
+        const sessionId = randomUUID();
         // One correction for missing/invalid structured output; no unbounded hot loop.
         for (let attempt = 0; attempt < (options.singleAttempt ? 1 : 2); attempt++) {
           let text = '',
@@ -122,6 +123,7 @@ export function createPrivateModel(
             finished = false;
           touch();
           for await (const event of driver.stream({
+            sessionId,
             messages,
             signal,
             timeoutMs,

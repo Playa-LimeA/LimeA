@@ -85,6 +85,7 @@ export const AGGREGATORS = {
   '302ai': '302ai',
   vercel: 'vercel',
   zenmux: 'zenmux',
+  'opencode-go': 'opencode-go',
 };
 
 /** providerId -> 用户视角的厂商标识 */
@@ -167,6 +168,7 @@ export const PROVIDER_NAMES: Record<string, string> = {
   '302ai': '302.AI',
   vercel: 'Vercel AI Gateway',
   zenmux: 'ZenMux',
+  'opencode-go': 'OpenCode Go',
 };
 
 /**

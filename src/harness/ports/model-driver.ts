@@ -156,6 +156,8 @@ export interface ModelDriver {
   imageInputSupported?: boolean;
   imageRoute?: ModelImageRoute;
   stream(input: {
+    /** 宿主内部的会话或独立任务标识，仅用于需要会话路由的协议适配。 */
+    sessionId?: string;
     messages: readonly ModelMessage[];
     /**
      * 本步追加的运行时提示（设备时间、命令环境等）在 messages 中的起点。

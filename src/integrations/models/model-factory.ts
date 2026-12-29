@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { canAttemptNativeWebSearch } from '../../shared/models/native-web-search.ts';
 import {
   isPluginModelId,
@@ -45,6 +46,8 @@ export interface ModelConnection {
 
 export interface ModelFactoryDependencies {
   fetch?: OpenAICompatibleProviderSettings['fetch'];
+  /** 宿主会话标识只参与官方 Go 端点的路由摘要，不写进档案、消息或请求正文。 */
+  sessionId?: string;
   /**
    * 提示缓存总开关。默认关闭：官方接口实测净输入成本下降前不改变请求。
    * 开启后仍只对官方 Anthropic 渠道的目录地址生效，见 docs/models/prompt-caching-design.md。
@@ -232,6 +235,22 @@ function createDynamicResolvedModel(
   } as unknown as ResolvedModel;
 }
 
+/** SDK 会覆盖供应商设置中的 User-Agent，在最终发送前标明客户端和不透明的会话标识。 */
+function withOpenCodeGoSession(
+  fetch: NonNullable<ModelFactoryDependencies['fetch']>,
+  sessionId: string = randomUUID(),
+): NonNullable<ModelFactoryDependencies['fetch']> {
+  const digest = createHash('sha256').update('limea:opencode-go:').update(sessionId).digest('hex');
+  return (input, init) => {
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
+    headers.set('user-agent', 'LimeA');
+    headers.set('x-opencode-session', `ses_${digest.slice(0, 32)}`);
+    return fetch(input, { ...init, headers });
+  };
+}
+
 /** 创建单渠道模型及有效能力；配置由调用方注入，创建过程不发送请求。 */
 export function createModelBinding(
   input: ModelConnection,
@@ -373,11 +392,12 @@ export function createModelBinding(
     settings.maxOutputTokens = config.settings.maxOutputTokens;
   }
   const baseURL = normalizeBaseURL(config.baseURL ?? channel.protocolBaseURLs?.[config.protocol]);
+  let vendorFetch = dependencies.fetch ?? globalThis.fetch;
   // MiniMax 的工具参数不接受顶层联合 schema，三个协议共用同一处修正。
-  const vendorFetch =
-    channel.vendor === 'minimax'
-      ? withMinimaxToolSchemas(dependencies.fetch ?? globalThis.fetch)
-      : (dependencies.fetch ?? globalThis.fetch);
+  if (channel.vendor === 'minimax') vendorFetch = withMinimaxToolSchemas(vendorFetch);
+  // 只向官方套餐地址发送 Go 专用会话头，自定义网关使用原协议。
+  if (channel.id === 'opencode-go' && baseURL === channel.protocolBaseURLs?.[config.protocol])
+    vendorFetch = withOpenCodeGoSession(vendorFetch, dependencies.sessionId);
   let model: LanguageModel;
   let protocol: ModelBinding['protocol'];
   let responsesProvider: ReturnType<typeof createOpenAI> | undefined;

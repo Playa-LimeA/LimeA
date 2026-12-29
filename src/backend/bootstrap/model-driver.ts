@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { prepareTeamGroupPrompt } from '../models/team-group-prompt.ts';
 import type { GroupSchedulePromptContext } from '../../application/conversations/team-group-history.ts';
 import type { ToolDefinition } from '../../harness/ports/tool.ts';
@@ -295,6 +296,7 @@ export async function createModelDriver(
     maxOutputTokens?: number,
     omitDiagnostics = false,
     beforeSend?: (signal: AbortSignal | null | undefined) => Promise<void>,
+    sessionId?: string,
   ) => {
     // 插件本机回环网关强制走 Node 原生直连，避免系统全局代理拦截 127.0.0.1 导致与探测路径割裂。
     const underlyingFetch = effectiveModel.isDynamic
@@ -339,6 +341,7 @@ export async function createModelDriver(
       },
       {
         ...dependencies,
+        ...(sessionId ? { sessionId } : {}),
         fetch,
         ...(patch ? { fetch: withReasoningRequestPatch(patch, fetch) } : {}),
       },
@@ -471,6 +474,9 @@ export async function createModelDriver(
         // 诊断接收方失败不改变模型调用。
       }
       const {
+        // 没有宿主会话的单次调用也要在重试前固定标识，不能随每次绑定重建。
+        sessionId = dependencies.sessionId ??
+          (provider?.id === 'opencode-go' ? randomUUID() : undefined),
         tools: requestedTools,
         workspaceRoot,
         attemptLifecycle: _lifecycle,
@@ -841,12 +847,17 @@ export async function createModelDriver(
                 }
               }
             : undefined;
+          const attemptBinding = createBinding(
+            capture,
+            maxOutputTokens,
+            omitDiagnostics,
+            beforeSend,
+            sessionId,
+          );
           for await (const event of streamModelText({
             binding: omitHostedTools
-              ? (({ hostedTools: _hostedTools, ...withoutTools }) => withoutTools)(
-                  createBinding(capture, maxOutputTokens, omitDiagnostics, beforeSend),
-                )
-              : createBinding(capture, maxOutputTokens, omitDiagnostics, beforeSend),
+              ? (({ hostedTools: _hostedTools, ...withoutTools }) => withoutTools)(attemptBinding)
+              : attemptBinding,
             ...request,
             messages,
             signal,

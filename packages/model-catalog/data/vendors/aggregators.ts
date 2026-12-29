@@ -77,6 +77,17 @@ export const ENDPOINT_RULES: ProviderEndpointRule[] = [
     source:
       'https://zenmux.ai/docs/guide/quickstart.html 列出三种协议，Messages 另走 /api/anthropic/v1。',
   },
+  {
+    providerId: 'opencode-go',
+    protocolBaseURLs: {
+      'chat-completions': 'https://opencode.ai/inference/go/openai/v1',
+      responses: 'https://opencode.ai/inference/go/openai/v1',
+      anthropic: 'https://opencode.ai/inference/go/anthropic/v1',
+    },
+    confidence: 'verified',
+    source:
+      'https://opencode.ai/docs/console/harnesses 列出 Go 套餐三种协议路径。https://opencode.ai/docs/console/go/ 要求编程智能体标明客户端身份并为同一会话发送稳定的 x-opencode-session。',
+  },
 ];
 
 // 不继承原厂的搜索、缓存或工具特性。工具调用和推理档位取各平台自己的模型记录。

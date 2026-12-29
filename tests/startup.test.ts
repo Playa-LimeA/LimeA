@@ -34,8 +34,8 @@ async function chooseNewModelService(page, vendorId, providerId) {
   await page.locator('.settings-vendor-card').first().waitFor();
   assert.equal(
     await page.locator('.settings-vendor-card').count(),
-    18,
-    '选择页应展示 12 个厂商和 6 个聚合平台',
+    19,
+    '选择页应展示 12 个厂商和 7 个聚合平台',
   );
   await page.locator(`.settings-vendor-card[data-vendor-id="${vendorId}"]`).click();
   // 只有一个渠道的厂商直接进入编辑，多渠道厂商再选套餐或接口。
@@ -230,7 +230,7 @@ test('Meta 服务商可选 Muse 模型，切换协议并保存后重启仍可用
 });
 
 test(
-  '聚合平台单独分组，硅基流动两站独立，OpenRouter 可保存带后缀的模型',
+  '聚合平台单独分组，硅基流动两站独立，OpenRouter 和 OpenCode Go 可分别保存',
   { timeout: 60_000 },
   async () => {
     const userData = await mkdtemp(join(tmpdir(), 'limea-aggregator-settings-'));
@@ -263,7 +263,7 @@ test(
         await platforms
           .locator('.settings-vendor-card')
           .evaluateAll((cards) => cards.map((card) => card.dataset.vendorId)),
-        ['openrouter', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux'],
+        ['openrouter', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux', 'opencode-go'],
       );
       await platforms.scrollIntoViewIfNeeded();
       await page.mouse.move(30, 25);
@@ -313,6 +313,31 @@ test(
       assert.equal(profile.protocol, 'chat-completions');
       assert.ok(profile.models.some((model) => model.offeringId === offeringId));
       assert.ok(!JSON.stringify(settings).includes('local-test-'));
+      await chooseNewModelService(page, 'opencode-go', 'opencode-go');
+      assert.equal(await page.locator('#model-api-key').inputValue(), '');
+      const endpoint = page.locator('#model-base-url');
+      const goURL = 'https://opencode.ai/inference/go';
+      assert.equal(await endpoint.inputValue(), `${goURL}/openai/v1`);
+      for (const protocol of ['anthropic', 'responses', 'chat-completions']) {
+        await page.locator(`.settings-protocol-option[data-protocol="${protocol}"]`).click();
+        assert.equal(
+          await endpoint.inputValue(),
+          `${goURL}/${protocol === 'anthropic' ? 'anthropic' : 'openai'}/v1`,
+        );
+      }
+      await page.getByRole('button', { name: '添加模型', exact: true }).click();
+      const fast = 'opencode-go/kimi-k3.1-pro-fast';
+      await dialog.locator(`[role="switch"][data-offering-id="${fast}"]`).check();
+      await dialog.getByRole('button', { name: '完成', exact: true }).click();
+      await page.locator('#model-api-key').fill('local-test-opencode-go');
+      await page.getByRole('button', { name: '保存设置', exact: true }).click();
+      await waitForModelProfileCount(page, 2);
+      const updated = await page.evaluate(() => window.limea.getModelSettings());
+      const go = updated.profiles.find((item) => item.providerId === 'opencode-go');
+      assert.equal(go?.protocol, 'chat-completions');
+      assert.equal(go?.baseURL, `${goURL}/openai/v1`);
+      assert.ok(go?.models.some((model) => model.offeringId === fast));
+      assert.ok(!JSON.stringify(updated).includes('local-test-'));
     } finally {
       await application?.close();
       await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
@@ -1493,7 +1518,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
               }),
             ),
           );
-          assert.deepEqual(loadedVendorIcons, Array(18).fill(true), '厂商与聚合平台图标应全部加载');
+          assert.deepEqual(loadedVendorIcons, Array(19).fill(true), '厂商与聚合平台图标应全部加载');
           assert.equal(await vendorCards.nth(10).getAttribute('data-vendor-id'), 'xai');
           assert.equal(await vendorCards.nth(11).getAttribute('data-vendor-id'), 'meta');
           await page.mouse.move(30, 25);
@@ -1505,7 +1530,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             '火山方舟应分别展示普通接口和两个套餐',
           );
           const services = await page.evaluate(() => window.limea.listModelServices());
-          assert.equal(services.length, 18);
+          assert.equal(services.length, 19);
           assert.deepEqual(
             (
               await page
