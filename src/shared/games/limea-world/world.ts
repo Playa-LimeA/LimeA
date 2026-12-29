@@ -3,6 +3,7 @@ import {
   directorCommand,
   worldModelSchema,
   callLimitSchema,
+  speechCallLimitSchema,
   type Director,
   type Usage,
 } from './director.ts';
@@ -111,6 +112,7 @@ export const worldRequestSchema = z.discriminatedUnion('op', [
     opening: z.enum(openings).optional(),
     worldModel: worldModelSchema.optional(),
     callLimit: callLimitSchema.optional(),
+    speechCallLimit: speechCallLimitSchema.optional(),
     webCatalog,
     company: z.string().trim().min(1).max(24),
     assignments: z.array(assignment).max(roles.length),

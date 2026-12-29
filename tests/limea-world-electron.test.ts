@@ -1528,6 +1528,13 @@ test(
               await initialLimit.fill('-1');
               assert.equal(await page.locator('[data-action=create]').isDisabled(), true);
               await initialLimit.fill('500');
+              const initialSpeech = page.locator('.lw-start [data-director-limit=speech]');
+              assert.equal(await initialSpeech.inputValue(), '5');
+              for (const invalid of ['', '0', '21', '1.5']) {
+                await initialSpeech.fill(invalid);
+                assert.equal(await page.locator('[data-action=create]').isDisabled(), true);
+              }
+              await initialSpeech.fill('7');
               await shot('create');
               await page.locator('[data-action=create]').click();
               await page.locator('[data-day="1"]').waitFor();
@@ -2587,6 +2594,14 @@ test(
                     history.locator('[data-director-limit=' + name + ']');
                   assert.equal(await limit('total').inputValue(), '500');
                   assert.equal(await limit('team').inputValue(), '');
+                  assert.equal(await limit('speech').inputValue(), '7');
+                  await limit('speech').fill('0');
+                  assert.equal(await save.isDisabled(), true);
+                  await limit('speech').fill('2');
+                  await save.click();
+                  await history.locator('[data-director-save]:disabled').waitFor();
+                  await settled();
+                  assert.equal(await limit('speech').inputValue(), '2');
                   await limit('team').fill('2.5');
                   assert.equal(await save.isDisabled(), true);
                   await limit('team').fill('365');
@@ -2603,6 +2618,7 @@ test(
                   await settled();
                   for (const name of ['total', 'team', 'world', 'site', 'daily'])
                     assert.equal(await limit(name).inputValue(), '');
+                  assert.equal(await limit('speech').inputValue(), '2');
                   await shot('director');
                   await history.locator('[data-director-tab=directorTickets]').click();
                   await history.locator('[data-ticket="1"][data-status=revoked]').waitFor();

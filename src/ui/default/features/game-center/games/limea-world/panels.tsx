@@ -278,7 +278,13 @@ export function History({ client, w }: Props) {
       <ModelSettings
         client={client}
         w={w}
-        key={JSON.stringify([w.id, w.callLimit, w.director?.model, w.director?.limits])}
+        key={JSON.stringify([
+          w.id,
+          w.callLimit,
+          w.director?.model,
+          w.director?.limits,
+          w.director?.speechCallLimit,
+        ])}
       />
       {w.director ? (
         <DirectorDesk client={client} w={w} director={w.director}>

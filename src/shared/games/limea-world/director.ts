@@ -8,6 +8,15 @@ export const worldModelSchema = z.strictObject({
 
 /** null 表示不限，0 表示暂停。调用记录始终独立累计。 */
 export const callLimitSchema = z.number().int().nonnegative().nullable();
+export const defaultSpeechCallLimit = 5;
+export const maxSpeechCallLimit = 20;
+export const speechCallLimitSchema = z.number().int().min(1).max(maxSpeechCallLimit);
+
+/** 首答占一次。点名、转交给同事另起一次发言，只受剩余累计额度约束。 */
+export function speechFollowups(spare: number, limit = defaultSpeechCallLimit) {
+  return Math.min(spare, Math.min(limit, maxSpeechCallLimit) - 1);
+}
+
 const limits = z.strictObject({
   team: callLimitSchema,
   world: callLimitSchema,
@@ -18,6 +27,7 @@ export const directorCommand = z.strictObject({
   kind: z.literal('director'),
   model: worldModelSchema.nullable(),
   callLimit: callLimitSchema.optional(),
+  speechCallLimit: speechCallLimitSchema.optional(),
   limits,
 });
 export type DirectorCommand = z.infer<typeof directorCommand>;
@@ -27,14 +37,19 @@ export type Usage = Record<CallGroup | 'today', number>;
 export type Director = {
   model: DirectorCommand['model'];
   label: string;
+  speechCallLimit?: number;
   limits: Quota;
   judgements: Judgement[];
 };
 function unlimited() {
   return { team: null, world: null, site: null, daily: null };
 }
-export function initialDirector(model: Director['model'] = null, label = ''): Director {
-  return { model, label, limits: unlimited(), judgements: [] };
+export function initialDirector(
+  model: Director['model'] = null,
+  label = '',
+  speechCallLimit = defaultSpeechCallLimit,
+): Director {
+  return { model, label, speechCallLimit, limits: unlimited(), judgements: [] };
 }
 
 type BudgetState = { callLimit?: number | null; director?: Director };

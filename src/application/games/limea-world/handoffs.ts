@@ -16,6 +16,7 @@ import {
   type ChatProposal,
 } from '../../../shared/games/limea-world/chat-proposal.ts';
 import { chatReplySchema, respondName } from '../../../shared/games/limea-world/chat-reply.ts';
+import { speechFollowups } from '../../../shared/games/limea-world/director.ts';
 import type { Handoff, Letter } from '../../../shared/games/limea-world/handoff.ts';
 import { departmentStaff, canAssign } from '../../../shared/games/limea-world/staffing.ts';
 import {
@@ -195,7 +196,10 @@ function dispatch(s: State, t: Turn, cmd: Action, seat: StaffRole, spare: number
     spare > 0 &&
     roles.length > 0 &&
     (!proposal || canPropose(s.projects, s.day));
-  const canQuery = spare > (canSend ? 1 : 0);
+  const queries = Math.min(
+    2,
+    speechFollowups(spare - (canSend ? 1 : 0), s.director?.speechCallLimit),
+  );
   const roster = staff
     .filter((r) => member(s, r))
     .map((r) => ({ role: r, name: member(s, r)!.name, job: jobs[r] }));
@@ -203,7 +207,7 @@ function dispatch(s: State, t: Turn, cmd: Action, seat: StaffRole, spare: number
   const mail: MailHandlers = {
     roles,
     proposal,
-    ...(canQuery
+    ...(queries > 0
       ? {
           colleagues: () => JSON.stringify(roster),
           workload: () => JSON.stringify(staff.map((r) => schedule(s, r))),
@@ -227,13 +231,12 @@ function dispatch(s: State, t: Turn, cmd: Action, seat: StaffRole, spare: number
       : kind === 'directory'
         ? '根据团队名单和排期回答。'
         : '本轮无法转交，请说明收件同事、提案名额或调用额度不足。',
-    canQuery
-      ? `可用 ${listColleaguesName} 和 ${checkWorkloadName}。每次只调用一个工具，每查询一次消耗一次续答额度，需留一次给收件人。若只剩一次请直接发送。`
+    queries > 0
+      ? `可用 ${listColleaguesName} 和 ${checkWorkloadName}，每项限一次。每次只调用一个工具，本次最多查询 ${queries} 次。`
       : '',
     `不发信时用 ${respondName} 简要答复。\n` +
       JSON.stringify({
         day: s.day,
-        spare,
         roster,
         workload: staff.map((r) => schedule(s, r)),
         history: conversation(s, t, seat),

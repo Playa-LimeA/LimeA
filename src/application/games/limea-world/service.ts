@@ -29,7 +29,6 @@ import type {
 } from '../../ports/game-store.ts';
 import type { RoutedGameService } from '../kernel/game-router.ts';
 import { createMatchRuntime, type MatchRuntime } from '../kernel/match-runtime.ts';
-import { maxSpeechCalls } from '../kernel/reply-tools.ts';
 import { mailActor, mailStep, pendingMail } from './handoffs.ts';
 import { validStaffing } from '../../../shared/games/limea-world/staffing.ts';
 import {
@@ -62,6 +61,8 @@ import { initialCommerce } from './commerce.ts';
 import { initialDelegation } from '../../../shared/games/limea-world/delegation.ts';
 import {
   directorCommand,
+  defaultSpeechCallLimit,
+  speechFollowups,
   callSettings,
   callLimitSchema,
   validLimit,
@@ -133,6 +134,7 @@ function supportsMatch(record: GameMatchRecord) {
       !directorCommand.safeParse({
         kind: 'director',
         limits: director.limits,
+        speechCallLimit: director.speechCallLimit,
         model: director.model,
       }).success ||
       !Array.isArray(director.judgements) ||
@@ -301,7 +303,11 @@ function view(rt: Runtime): WorldView {
     ...(rt.state.commerce ? { commerce: rt.state.commerce } : {}),
     ...(rt.state.director && rt.state.delegation
       ? {
-          director: { ...rt.state.director, limits },
+          director: {
+            ...rt.state.director,
+            speechCallLimit: rt.state.director.speechCallLimit ?? defaultSpeechCallLimit,
+            limits,
+          },
           delegation: rt.state.delegation,
           usage: usageOf(rt),
         }
@@ -345,7 +351,10 @@ async function modelLabel(deps: Deps, model: DirectorCommand['model']) {
 }
 
 async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-match' }>) {
-  if ((input.worldModel || input.opening) && input.market !== 'director')
+  if (
+    (input.worldModel || input.opening || input.speechCallLimit !== undefined) &&
+    input.market !== 'director'
+  )
     throw new GameCenterError('game-invalid-request');
   if (
     input.market &&
@@ -396,7 +405,7 @@ async function create(deps: Deps, input: Extract<WorldRequest, { op: 'create-mat
     state.commerce = initialCommerce();
   if (input.market === 'director') {
     const model = input.worldModel ?? null;
-    state.director = initialDirector(model, await modelLabel(deps, model));
+    state.director = initialDirector(model, await modelLabel(deps, model), input.speechCallLimit);
     state.delegation = initialDelegation();
     state.staffing = { hires: [] };
   }
@@ -508,17 +517,19 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               await fail();
               return;
             }
+            const speechCallLimit = run.state.director?.speechCallLimit ?? defaultSpeechCallLimit;
             if (task.contact || task.handoff) {
-              const spare = Math.min(maxSpeechCalls - 1, remaining(run) - 1);
+              // 最多两项人事查询和一位收信人，收信人的答复单独计次。
+              const spare = Math.min(3, remaining(run) - 1);
               const { request, consume } = mailStep(run.state, task, spare);
               const live = observeReply(run, task, seat, signal, () => rt.publish(run));
               const raw = await callCharacterModel({ ...deps, now }, run, {
                 ...request,
                 round: run.state.day,
                 signal,
-                timeoutMs: 45000 * Math.min(3, spare + 1),
+                timeoutMs: 45000 * Math.min(3, speechFollowups(spare, speechCallLimit) + 1),
                 idleTimeoutMs: 45000,
-                chatLoop: { spare, onActivity: live.activity },
+                chatLoop: { spare, speechCallLimit, onActivity: live.activity },
               }).finally(live.stop);
               await rt.serial(run, async () => {
                 if (signal.aborted || !current() || run.state.taskState !== task) return;
@@ -537,10 +548,8 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
             const publisher = post?.seat === seat && post.kind !== 'clarify';
             const decision = post ? undefined : decisionTarget(run.state, task, seat);
             // 每个尚未发言的席位（含当前发言者）至少保留一次模型调用。
-            const spare = Math.min(
-              maxSpeechCalls - 1,
-              Math.max(0, remaining(run) - pendingSpeakers(task).length),
-            );
+            const spare = Math.max(0, remaining(run) - pendingSpeakers(task).length);
+            const followups = speechFollowups(spare, speechCallLimit);
             const chat = task.command.kind === 'ask';
             const greeting = isGreeting(task);
             const supplement = currentFollowup(task);
@@ -550,7 +559,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               invitation = input;
               return { note: input.note };
             };
-            const allowFollowup = chat && !greeting && !decision && spare > 0;
+            const allowFollowup = chat && !greeting && !decision && followups > 0;
             const ordinaryChat =
               allowFollowup &&
               !post &&
@@ -558,7 +567,7 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               !revisionRequest(run.state, task);
             const web =
               ordinaryChat && !supplement
-                ? createWebLookup(catalog, run.state, spare >= 2)
+                ? createWebLookup(catalog, run.state, followups >= 2)
                 : undefined;
             let table: ReplyTable | undefined;
             let assets: ResponseData['assets'];
@@ -609,14 +618,13 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
               prompt: prompt(run.state, task, seat, allowFollowup, !!web, invites),
               ...(web ? { web } : {}),
               schema: z.toJSONSchema(chat ? chatReplySchema : response),
-              timeoutMs:
-                45000 *
-                (run.state.director && allowFollowup ? Math.min(maxSpeechCalls, spare + 1) : 1),
+              timeoutMs: 45000 * (run.state.director && allowFollowup ? followups + 1 : 1),
               ...(live && run.state.director
                 ? {
                     idleTimeoutMs: 45000,
                     chatLoop: {
                       spare,
+                      speechCallLimit,
                       allowCorrection:
                         ordinaryChat && task.command.kind === 'ask' && !task.command.attachmentId,
                       onActivity: live.activity,
@@ -723,7 +731,14 @@ export function createWorldService(deps: Deps): RoutedGameService<WorldRequest> 
       next = {
         ...run.state,
         callLimit,
-        director: { ...director, model: cmd.model, label, limits },
+        director: {
+          ...director,
+          model: cmd.model,
+          label,
+          limits,
+          speechCallLimit:
+            cmd.speechCallLimit ?? director.speechCallLimit ?? defaultSpeechCallLimit,
+        },
       };
     } else if (cmd.kind === 'delegate') {
       if (task || !run.state.delegation) throw new GameCenterError('game-rule');

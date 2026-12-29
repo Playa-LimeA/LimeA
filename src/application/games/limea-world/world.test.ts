@@ -2199,6 +2199,58 @@ const meetingAssignments = (['assistant', 'product', 'studio', 'growth'] as cons
   instruction: '',
 }));
 
+test('单次发言上限只能为 1 到 20 的整数，旧版不接受此设置', async (t) => {
+  const f = await fixture(t, async () => assert.fail());
+  for (const speechCallLimit of [0, -1, 1.5, null, '5', 21]) {
+    assert.equal(
+      worldRequestSchema.safeParse({ ...directorNewGame, speechCallLimit }).success,
+      false,
+    );
+  }
+  assert.ok(worldRequestSchema.safeParse({ ...directorNewGame, speechCallLimit: 20 }).success);
+  await assert.rejects(
+    f.run({ op: 'create-match', company: '旧版', assignments: [], speechCallLimit: 2 }),
+    /game-invalid-request/,
+  );
+});
+
+test('发言可超过五次，修改和重启后按新上限收回工具和纠正机会', worldPackTest, async (t) => {
+  const webCatalog = await directorCatalog();
+  const seen: number[] = [];
+  const f = await fixture(t, async (req) => {
+    const expected = seen.length === 0 ? 7 : 2;
+    seen.push(req.timeoutMs);
+    for (let i = 1; i < expected; i++) await req.web!.lookup({ query: '跟拍' + i });
+    assert.deepEqual(req.worldTools!(), []);
+    assert.equal(await req.beginReplyCorrection!([]), false);
+    await assert.rejects(req.web!.lookup({ query: '超额' }), /game-search-unavailable/);
+    return { value: { note: '查询结束。' } };
+  });
+  let w = await f.run({
+    ...directorNewGame,
+    webCatalog,
+    assignments: meetingAssignments,
+    speechCallLimit: 7,
+  });
+  const ask = { kind: 'ask', role: 'assistant', text: '讨论摄影市场' } as const;
+  await f.action(w, ask);
+  w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task, null);
+  assert.equal(w.calls, 7);
+  const settings = { kind: 'director', model: null, limits: w.director!.limits } as const;
+  await assert.rejects(f.action(w, { ...settings, speechCallLimit: 0 }));
+  w = await f.action(w, { ...settings, speechCallLimit: 2 });
+  w = await f.action(w, { ...settings, callLimit: 100 });
+  await f.restart();
+  w = await f.run({ op: 'resume', matchId: w.id, webCatalog });
+  assert.equal(w.director?.speechCallLimit, 2);
+  await f.action(w, ask);
+  w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task, null);
+  assert.equal(w.usage?.team, 9);
+  assert.deepEqual(seen, [7 * 45000, 2 * 45000]);
+});
+
 test('默认不限可跨过第 120 次，整局与分类取较小值，调额重试不清零', worldPackTest, async (t) => {
   const webCatalog = await directorCatalog();
   const seen: Parameters<GameModelGateway['request']>[0][] = [];
@@ -2280,6 +2332,7 @@ test('原默认档去掉配额，旧档自定义额度保留，新设的相同�
   const old = async (team: number, world: number) => {
     const state = structuredClone(record.state) as WorldView;
     delete state.callLimit;
+    delete state.director!.speechCallLimit;
     state.director!.limits = { team, world, site: 15 };
     const matchId = randomUUID();
     await f.store.createGameMatch({
@@ -2294,6 +2347,7 @@ test('原默认档去掉配额，旧档自定义额度保留，新设的相同�
     return f.run({ op: 'get-match', matchId });
   };
   const previous = await old(60, 45);
+  assert.equal(previous.director?.speechCallLimit, 5);
   assert.equal(previous.callLimit, null);
   assert.deepEqual(previous.director?.limits, initial.director!.limits);
   const custom = await old(80, 25);
@@ -2365,6 +2419,35 @@ test('私信只按交办动词后的收件人授权，排除否定、引述、�
     target: 'studio',
   });
   assert.deepEqual(parse('现在谁有空？'), { kind: 'directory' });
+});
+
+test('发言一次仍可直接发信，两次可查询一次再发信，收件人单独答复', worldPackTest, async (t) => {
+  const webCatalog = await directorCatalog();
+  for (const speechCallLimit of [1, 2]) {
+    const f = await fixture(t, async (req) => {
+      if (req.mail?.send) {
+        if (speechCallLimit === 1) assert.equal(req.mail.workload, undefined);
+        else {
+          await req.mail.workload!();
+          await assert.rejects(req.mail.colleagues!(), /game-mail-unavailable/);
+        }
+        return { value: req.mail.send({ role: 'studio', kind: 'consult', content: '周末档期' }) };
+      }
+      return { value: req.mail!.reply!({ kind: 'deliver', content: '周末有空。' }) };
+    });
+    const start = await f.run({
+      ...directorNewGame,
+      webCatalog,
+      assignments: meetingAssignments,
+      speechCallLimit,
+      callLimit: 4,
+    });
+    await f.action(start, { kind: 'ask', role: 'assistant', text: '问问制作主管周末档期' });
+    const w = await f.wait((v) => !v.task || v.task.failed);
+    assert.equal(w.task, null);
+    assert.equal(w.calls, speechCallLimit + 1);
+    assert.equal(w.handoffs?.[0]?.letters.at(-1)?.content, '周末有空。');
+  }
 });
 
 test('只剩两次调用时留给收件人答复，正文回信截短，不能再追问或转派', worldPackTest, async (t) => {
@@ -2700,6 +2783,31 @@ test('精力、调薪期限和新工资跨重启保留，重发命令不重复�
   assert.equal(w.market?.arrears, 0);
   assert.equal(w.ledger.find((e) => e.label === '工资与房租')?.amount, -total);
   assert.equal(w.calls, 0);
+});
+
+test('单次上限为一次时会议不能续答，仍能点名其他成员补充', worldPackTest, async (t) => {
+  let calls = 0;
+  const f = await fixture(t, async (req) => {
+    calls++;
+    assert.ok(!req.web && !req.beginTableReply && !req.beginReplyCorrection);
+    if (calls === 2)
+      return {
+        value: req.inviteReply!.submit({ role: 'assistant', note: '助理，现金能撑多久？' }),
+      };
+    return { value: { note: '发言' + calls } };
+  });
+  const start = await f.run({
+    ...directorNewGame,
+    webCatalog: await directorCatalog(),
+    assignments: meetingAssignments,
+    speechCallLimit: 1,
+    callLimit: 5,
+  });
+  await f.action(start, { kind: 'ask', role: 'meeting', text: '大家讨论首发计划' });
+  const w = await f.wait((v) => !v.task || v.task.failed);
+  assert.equal(w.task, null);
+  assert.equal(w.calls, 5);
+  assert.equal(calls, 5);
 });
 
 test('点名排到首轮之后，补充可追问其他成员，重开后只重试最后一位', worldPackTest, async (t) => {

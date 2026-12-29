@@ -1,4 +1,5 @@
 import { replyTableName, type ReplyTable } from '../../../shared/games/reply-table.ts';
+import { speechFollowups } from '../../../shared/games/limea-world/director.ts';
 import {
   inviteReplyName,
   inviteReplySchema,
@@ -56,6 +57,8 @@ export interface ReplyHandlers extends FinalActions {
   chatLoop?: {
     /** 已扣除当前和其余待发言者的保底次数。 */
     spare: number;
+    /** 当前成员的发言上限，含首次回答。 */
+    speechCallLimit?: number;
     allowCorrection?: boolean;
     onActivity: (activity: WorldActivity) => void;
     inviteReply?: Invitation;
@@ -73,8 +76,6 @@ export interface ModelReplyTools extends FinalActions {
   listAssets?: (input: ListAssets, usage?: unknown) => Promise<string>;
 }
 
-export const maxSpeechCalls = 5;
-
 /** 一次发言只持有本轮授权。声明和执行使用同一份清单，切换调用记录时所有工具都不可重入。 */
 export function createReplySession(
   input: ReplyHandlers,
@@ -85,7 +86,8 @@ export function createReplySession(
   const mail = loop && input.mail;
   const invite = loop?.inviteReply;
   const pendingMailQueries = new Set<string>();
-  let spare = loop ? Math.min(loop.spare, maxSpeechCalls - 1) : 2;
+  let shared = loop?.spare ?? 2;
+  let spare = loop ? speechFollowups(shared, loop.speechCallLimit) : 2;
   const tools: ModelReplyTools = {};
   let available: string[] = [];
   let closed = false;
@@ -118,7 +120,7 @@ export function createReplySession(
     tools.rejectProposal = terminal(rejectProposalName, input.rejectProposal);
   if (input.publishPost)
     tools.publishPost = terminal(publishPostName, input.publishPost, 'game-post-unavailable');
-  if (invite && invite.roles.length && spare > 0) {
+  if (invite && invite.roles.length && shared > 0) {
     const schema = inviteReplySchema(invite.roles);
     tools.inviteReply = {
       roles: invite.roles,
@@ -135,6 +137,7 @@ export function createReplySession(
     await continueReply(usage);
     signal.throwIfAborted();
     if (closed) throw new Error('game-model-call-inactive');
+    shared--;
     spare--;
     // 读取不受信的网页后不再提供写操作。旧规则及市场分析维持搜索后只读一站。
     if (activity === 'search' || activity === 'read') {
@@ -146,10 +149,8 @@ export function createReplySession(
       }
     } else if (activity === 'colleagues' || activity === 'workload') {
       // 人事查询每项限一次。发送还需为接收方留一次答复额度。
-      if (spare > 0) {
-        if (!tools.mail?.send || spare > 1) available.push(...pendingMailQueries);
-        if (tools.mail?.send) available.push(sendMessageName);
-      }
+      if (spare > 0 && (!tools.mail?.send || shared > 1)) available.push(...pendingMailQueries);
+      if (tools.mail?.send && shared > 0) available.push(sendMessageName);
     } else if (activity === 'assets') {
       if (loop && spare > 0) available.push(listAssetsName);
       if (input.publishPost) available.push(publishPostName);
@@ -190,15 +191,15 @@ export function createReplySession(
     if (spare > 0) {
       if (colleagues) actions.colleagues = mailQuery(listColleaguesName, 'colleagues', colleagues);
       if (workload) actions.workload = mailQuery(checkWorkloadName, 'workload', workload);
-      if (send && roles.length) {
-        const schema = sendMessageSchema(roles, proposal);
-        actions.proposal = proposal === true;
-        actions.send = terminal(
-          sendMessageName,
-          (draft) => send(schema.parse(draft)),
-          'game-mail-unavailable',
-        );
-      }
+    }
+    if (shared > 0 && send && roles.length) {
+      const schema = sendMessageSchema(roles, proposal);
+      actions.proposal = proposal === true;
+      actions.send = terminal(
+        sendMessageName,
+        (draft) => send(schema.parse(draft)),
+        'game-mail-unavailable',
+      );
     }
     if (actions.send || actions.reply || actions.colleagues || actions.workload)
       tools.mail = actions;

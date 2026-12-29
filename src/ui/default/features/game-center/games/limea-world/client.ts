@@ -177,6 +177,7 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
       assignments: Assignment[],
       worldModel: GameModelSelection | null,
       callLimit: number | null,
+      speechCallLimit: number,
       opening: Opening,
     ) =>
       transact({
@@ -184,6 +185,7 @@ export function useWorld({ services, resumeMatchId }: GamePageProps) {
         market: 'director',
         opening,
         callLimit,
+        speechCallLimit,
         company,
         assignments,
         ...(worldModel ? { worldModel } : {}),

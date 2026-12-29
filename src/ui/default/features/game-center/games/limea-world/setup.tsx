@@ -14,7 +14,13 @@ import {
   type WorldSummary,
 } from '../../../../../../shared/games/limea-world/world';
 import type { Client } from './client';
-import { CallLimitField, parseCallLimit, WorldModelPicker } from './director';
+import {
+  CallLimitField,
+  parseCallLimit,
+  SpeechCallLimitField,
+  useSpeechCallLimit,
+  WorldModelPicker,
+} from './director';
 import { picture } from './pack';
 import { Brand, money, needsPack, SaveLabel, Saves, useWords } from './panels';
 import './setup.css';
@@ -160,6 +166,7 @@ export function Setup({ client, managePack }: Props) {
   const [worldModel, setWorldModel] = useState<GameModelSelection | null>(null);
   const [budget, setBudget] = useState('');
   const callLimit = parseCallLimit(budget);
+  const speech = useSpeechCallLimit();
   const assignments = Object.values(picks).filter((a) => a?.characterId);
   const scroll = useRef<HTMLElement>(null);
   const previous = useRef<Screen>('menu');
@@ -251,6 +258,7 @@ export function Setup({ client, managePack }: Props) {
                     <CallLimitField value={budget} change={setBudget} disabled={client.busy} />
                     {Number.isNaN(callLimit) && <small role="alert">{t('directorInvalid')}</small>}
                     <small>{t('directorHint')}</small>
+                    <SpeechCallLimitField speech={speech} disabled={client.busy} />
                   </div>
                   <div className="lw-stack">
                     <h3>
@@ -304,10 +312,19 @@ export function Setup({ client, managePack }: Props) {
                   <p>{t('marketGoal')}</p>
                   <button
                     data-action="create"
-                    disabled={!company.trim() || client.busy || Number.isNaN(callLimit)}
+                    disabled={
+                      !company.trim() || client.busy || Number.isNaN(callLimit) || !speech.valid
+                    }
                     className="lw-primary"
                     onClick={() =>
-                      void client.create(company.trim(), assignments, worldModel, callLimit, screen)
+                      void client.create(
+                        company.trim(),
+                        assignments,
+                        worldModel,
+                        callLimit,
+                        speech.limit,
+                        screen,
+                      )
                     }
                   >
                     {t('start')}

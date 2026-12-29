@@ -4,6 +4,9 @@ import type { GameModelSelection } from '../../../../../../shared/contracts/game
 import {
   validLimit,
   callSettings,
+  defaultSpeechCallLimit,
+  maxSpeechCallLimit,
+  speechCallLimitSchema,
   type Director,
 } from '../../../../../../shared/games/limea-world/director';
 import {
@@ -151,11 +154,52 @@ export function CallLimitField({
   );
 }
 
+export function useSpeechCallLimit(saved = defaultSpeechCallLimit) {
+  const [value, change] = useState(String(saved));
+  const limit = parseCallLimit(value) ?? NaN;
+  return {
+    value,
+    change,
+    limit,
+    valid: speechCallLimitSchema.safeParse(limit).success,
+    edited: limit !== saved,
+  };
+}
+
+export function SpeechCallLimitField({
+  speech,
+  disabled,
+}: {
+  speech: ReturnType<typeof useSpeechCallLimit>;
+  disabled: boolean;
+}) {
+  const t = useWords();
+  return (
+    <>
+      <label className="lw-call-limit">
+        <b>{t('directorSpeech')}</b>
+        <input
+          data-director-limit="speech"
+          inputMode="numeric"
+          value={speech.value}
+          disabled={disabled}
+          aria-invalid={!speech.valid}
+          onChange={(e) => speech.change(e.currentTarget.value)}
+        />
+      </label>
+      <small role={speech.valid ? undefined : 'alert'}>
+        {t('directorSpeechHint', { max: maxSpeechCallLimit, n: defaultSpeechCallLimit })}
+      </small>
+    </>
+  );
+}
+
 export function ModelSettings({ client, w }: Props) {
   const t = useWords();
   const { director, usage } = w;
   const [model, change] = useState(director?.model ?? null);
   const saved = callSettings(w);
+  const speech = useSpeechCallLimit(director?.speechCallLimit);
   const [input, setInput] = useState(() => ({
     total: String(saved.callLimit ?? ''),
     team: String(saved.limits.team ?? ''),
@@ -172,6 +216,7 @@ export function ModelSettings({ client, w }: Props) {
     validLimit(callLimit, w.calls) &&
     quotaKeys.every((name) => validLimit(limits[name], used(name)));
   const edited =
+    speech.edited ||
     callLimit !== saved.callLimit ||
     modelKey(model) !== modelKey(director?.model ?? null) ||
     quotaKeys.some((name) => limits[name] !== saved.limits[name]);
@@ -203,6 +248,7 @@ export function ModelSettings({ client, w }: Props) {
           used={w.calls}
         />
         <small>{t('directorHint')}</small>
+        {director && <SpeechCallLimitField speech={speech} disabled={locked} />}
       </div>
       <div>
         {director && (
@@ -241,11 +287,11 @@ export function ModelSettings({ client, w }: Props) {
             <button
               data-director-save=""
               className="lw-primary"
-              disabled={locked || !edited || !valid}
+              disabled={locked || !edited || !valid || !speech.valid}
               onClick={() =>
                 void client.act(
                   director
-                    ? { kind: 'director', model, limits, callLimit }
+                    ? { kind: 'director', model, limits, callLimit, speechCallLimit: speech.limit }
                     : { kind: 'call-limit', callLimit },
                 )
               }
