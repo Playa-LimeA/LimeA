@@ -17,12 +17,12 @@ export function updateDesktopShortcut(
   const link = shell.readShortcutLink(file);
   const same = (a: string, b: string) =>
     win32.normalize(a).toLowerCase() === win32.normalize(b).toLowerCase();
-  const pathFor = (id: AppIcon) =>
-    id === 'default' ? executable : join(resources, 'app-icons', id + '.ico');
+  const pathFor = (id: AppIcon) => join(resources, 'app-icons', id + '.ico');
   if (!same(link.target, executable) || link.iconIndex) return;
   const current = link.icon || executable;
   const icon = pathFor(choice);
-  if (same(current, icon) || !APP_ICONS.some((id) => same(current, pathFor(id)))) return;
+  if (same(current, icon)) return;
+  if (!same(current, executable) && !APP_ICONS.some((id) => same(current, pathFor(id)))) return;
   if (!lstatSync(icon, { throwIfNoEntry: false })?.isFile()) return;
   if (!shell.writeShortcutLink(file, 'update', { target: link.target, icon, iconIndex: 0 }))
     throw new Error('无法更新 LimeA 桌面快捷方式图标');

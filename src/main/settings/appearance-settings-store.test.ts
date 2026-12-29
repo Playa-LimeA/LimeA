@@ -46,14 +46,21 @@ test('files without a process density use standard and existing choices are reta
   }
 });
 
-test('旧外观使用默认图标，图标随外观保留且只允许内置选项', async () => {
+test('新旧外观默认使用 DeepSeek，图标随外观保留且只允许内置选项', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'limea-icons-'));
   const filePath = join(directory, 'appearance.json');
   const store = createAppearanceSettingsStore({ filePath });
   try {
+    assert.equal((await store.get()).appIcon, 'DeepSeek');
     await writeFile(filePath, JSON.stringify({ accentColorId: 'rose' }));
     const old = await store.get();
-    assert.equal(old.appIcon, 'default');
+    assert.equal(old.appIcon, 'DeepSeek');
+    const legacy = JSON.stringify({ accentColorId: 'rose', appIcon: 'default' });
+    await writeFile(filePath, legacy);
+    assert.deepEqual(await store.get(), old);
+    assert.equal(await readFile(filePath, 'utf8'), legacy);
+    await store.patch({ processDensity: 'compact' });
+    assert.equal(JSON.parse(await readFile(filePath, 'utf8')).appIcon, 'DeepSeek');
     for (const id of APP_ICONS) {
       await store.save({ ...old, appIcon: id });
       assert.equal((await store.get()).appIcon, id);

@@ -30,7 +30,7 @@ export function AppIconPicker() {
           {APP_ICONS.map((id) => (
             <RadioGroup.Item key={id} value={id} className="settings-app-icon">
               <img alt="" draggable={false} src={appIconUrl(id)} />
-              {id === 'default' ? t('settings.appIconDefault') : id}
+              {id}
               <RadioGroup.Indicator className="settings-app-icon-check">
                 <Check aria-hidden="true" strokeWidth={3} />
               </RadioGroup.Indicator>

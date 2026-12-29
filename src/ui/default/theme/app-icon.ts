@@ -1,4 +1,4 @@
-import original from '../../../../resources/icon.png?url';
+import fallbackIcon from '../../../../resources/icon.png?url';
 import type { AppIcon } from '../../../shared/contracts/appearance';
 
 const icons = import.meta.glob<string>('../../../../resources/app-icons/*.png', {
@@ -8,7 +8,5 @@ const icons = import.meta.glob<string>('../../../../resources/app-icons/*.png', 
 });
 
 export function appIconUrl(id: AppIcon): string {
-  return id === 'default'
-    ? original
-    : (icons[`../../../../resources/app-icons/${id}.png`] ?? original);
+  return icons[`../../../../resources/app-icons/${id}.png`] ?? fallbackIcon;
 }

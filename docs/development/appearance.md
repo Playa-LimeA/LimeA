@@ -14,11 +14,13 @@
 
 ## 应用图标
 
-在“设置 → 外观 → 应用图标”中选择任一 AI 娘手账头像，或选择“LimeA 默认”换回原图标。点击或使用方向键即可切换。选择角色后，头像显示在标题栏的 LimeA 字标左侧。保存成功后，托盘、Windows 和 Linux 窗口图标、macOS 程序坞图标随之更新，新开的窗口也沿用选择。切换主题和重启保留图标。“恢复全部外观默认值”同时恢复原图标。
+应用图标默认为 DeepSeek，显示在标题栏的 LimeA 字标左侧。在“设置 → 外观 → 应用图标”中点击头像或使用方向键即可切换角色。保存成功后，托盘、Windows 和 Linux 窗口图标、macOS 程序坞图标随之更新，新开的窗口也沿用选择。切换主题和重启保留图标。“恢复全部外观默认值”会将图标重置为 DeepSeek。
 
-Windows 安装版在图标选择发生变化时，还会尝试更新当前用户桌面已有的 `LimeA.lnk`。只同步指向当前程序并使用默认图标或内置头像的快捷方式，保留目标、启动参数和应用标识。缺失的快捷方式不会重建，改名或自定义过图标的入口不受影响。安装程序、可执行文件和已固定到任务栏的快捷方式保持原样。
+Windows 安装程序和可执行文件使用 `resources/app-icons/DeepSeek.ico`。切换角色时，安装版会尝试更新当前用户桌面已有的 `LimeA.lnk`。只同步指向当前程序并使用程序图标或内置头像的快捷方式，保留目标、启动参数和应用标识。缺失的快捷方式不会重建，改名、自定义过图标或已固定到任务栏的入口不受影响。
 
-`appearance.json` 中的 `appIcon` 只接受 `APP_ICONS` 列出的标识，旧文件缺省为 `default`。头像来自 AI 娘 Q 版头像定稿，角色形象设定参考 [ZipZipPipe](https://space.bilibili.com/4168597)。更新素材时执行 `node scripts/export-app-icons.mjs <头像目录>`，将各角色同名的 SVG 导出为 `resources/app-icons` 下的透明 PNG 和多尺寸 ICO。原版 `resources/icon.png` 继续用于安装包和默认选项。
+`appearance.json` 中的 `appIcon` 保存 `APP_ICONS` 中的角色名。旧配置缺少该字段或值为 `default` 时按 DeepSeek 读取，下次保存外观时写入角色名。已选其他角色的配置保持原有选择。
+
+头像来自 AI 娘 Q 版头像定稿，角色形象设定参考 [ZipZipPipe](https://space.bilibili.com/4168597)。更新素材时执行 `node scripts/export-app-icons.mjs <头像目录>`，将各角色同名的 SVG 导出为 `resources/app-icons` 下的透明 PNG 和多尺寸 ICO，并从默认角色的矢量稿生成用于打包和回退的 `resources/icon.png`。
 
 ## 颜色审查与职责
 

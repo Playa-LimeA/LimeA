@@ -1,7 +1,7 @@
 appId: com.limea.desktop
 productName: LimeA
 directories:
-  # 打包输入资源与随应用交付的静态资源共用一处：图标只需要放一份，打包收尾时再拷进应用资源目录。
+  # 打包和运行时共用同一组图标资源。
   buildResources: resources
   output: release
 files:
@@ -44,6 +44,7 @@ extraResources:
   - from: resources/app-icons
     to: app-icons
 win:
+  icon: resources/app-icons/DeepSeek.ico
   target: nsis
   # 仅用于生成 app-update.yml 和 latest.yml。运行时始终使用签名清单提供者。
   publish:

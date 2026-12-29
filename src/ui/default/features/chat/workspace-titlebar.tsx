@@ -37,7 +37,7 @@ export function WorkspaceTitlebar({
             onToggle={onToggleSidebar}
           />
         )}
-        {icon && icon !== 'default' && (
+        {icon && (
           <img
             alt=""
             className="size-7"

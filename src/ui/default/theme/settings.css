@@ -1390,13 +1390,12 @@
   width: 184px;
   gap: var(--ui-space-3);
 }
-/* 外观设置的主题色圆点：圆形色块，选中态加描边环。 */
 .settings-app-icons {
   padding: var(--ui-space-4);
 }
 .settings-app-icon-grid {
   display: grid;
-  grid-template-columns: 1.35fr repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--ui-space-2);
   margin-bottom: var(--ui-space-3);
 }
@@ -1415,16 +1414,9 @@
   font-size: var(--ui-text-sm);
   cursor: pointer;
 }
-.settings-app-icon:first-child {
-  grid-row: span 2;
-  background: var(--surface);
-}
 .settings-app-icon img {
   width: min(100%, 56px);
   height: auto;
-}
-.settings-app-icon:first-child img {
-  width: min(80%, 76px);
 }
 .settings-app-icon:enabled:is(:hover, :focus-visible) {
   background: var(--surface-hover);
@@ -1452,25 +1444,9 @@
   cursor: default;
   opacity: 0.55;
 }
-@container (max-width: 770px) {
-  .settings-app-icon-grid {
-    grid-template-columns: 1.25fr repeat(4, minmax(0, 1fr));
-  }
-  .settings-app-icon:first-child {
-    grid-row: span 3;
-  }
-}
-@container (max-width: 540px) {
+@container (max-width: 600px) {
   .settings-app-icon-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .settings-app-icon:first-child {
-    grid-area: auto / 1 / auto / -1;
-    flex-direction: row;
-    gap: var(--ui-space-2);
-  }
-  .settings-app-icon:first-child img {
-    width: 36px;
   }
 }
 @container (max-width: 400px) {
@@ -1478,6 +1454,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+/* 外观设置的主题色圆点：圆形色块，选中态加描边环。 */
 .settings-accent-colors {
   display: flex;
   flex-wrap: wrap;

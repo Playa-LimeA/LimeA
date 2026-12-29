@@ -11,11 +11,9 @@ export function createAppIcons(initial: AppIcon) {
   let tray: ReturnType<typeof createAppTray> | undefined;
 
   function load(id: AppIcon) {
-    if (id !== 'default') {
-      const image = nativeImage.createFromPath(join(root, 'app-icons', id + '.png'));
-      if (!image.isEmpty()) return image;
-      log.warn('无法读取应用图标，恢复默认图标', id);
-    }
+    const image = nativeImage.createFromPath(join(root, 'app-icons', id + '.png'));
+    if (!image.isEmpty()) return image;
+    log.warn('无法读取应用图标，恢复默认图标', id);
     return nativeImage.createFromPath(join(root, 'icon.png'));
   }
 
@@ -40,7 +38,7 @@ export function createAppIcons(initial: AppIcon) {
       attempt(() => {
         tray = createAppTray(image, open);
       });
-      if (choice !== 'default' && !image.isEmpty()) attempt(() => app.dock?.setIcon(image));
+      if (!image.isEmpty()) attempt(() => app.dock?.setIcon(image));
     },
     apply(next: AppIcon) {
       if (choice === next) return;

@@ -479,7 +479,9 @@ test('应用图标可用键盘切换，随主题和重启保留并可恢复', { 
     await openAppearance(page);
     const icons = page.getByRole('radiogroup', { name: '应用图标' });
     assert.equal(await icons.getByRole('radio').count(), APP_ICONS.length);
-    assert.equal(await icons.getByRole('radio', { name: 'LimeA 默认' }).isChecked(), true);
+    assert.equal(await icons.getByRole('radio', { name: 'LimeA 默认' }).count(), 0);
+    assert.equal(await icons.getByRole('radio', { name: 'DeepSeek' }).isChecked(), true);
+    await page.locator('.app-titlebar [data-app-icon="DeepSeek"]:visible').waitFor();
     const urls = await icons.locator('img').evaluateAll(async (images: HTMLImageElement[]) =>
       Promise.all(
         images.map(async (img) => {
@@ -505,16 +507,16 @@ test('应用图标可用键盘切换，随主题和重启保留并可恢复', { 
       };
       return changes;
     });
-    await icons.getByRole('radio', { name: 'DeepSeek' }).click();
-    await waitForSettings(page, { ...DEFAULT_APPEARANCE_SETTINGS, appIcon: 'DeepSeek' });
-    await page.locator('.app-titlebar [data-app-icon="DeepSeek"]:visible').waitFor();
+    await icons.getByRole('radio', { name: 'Claude' }).click();
+    await waitForSettings(page, { ...DEFAULT_APPEARANCE_SETTINGS, appIcon: 'Claude' });
+    await page.locator('.app-titlebar [data-app-icon="Claude"]:visible').waitFor();
     if (process.platform === 'win32') {
       assert.deepEqual(await updates.jsonValue(), ['window', 'tray']);
     }
-    await icons.getByRole('radio', { name: 'DeepSeek' }).focus();
-    await page.keyboard.down('ArrowRight');
+    await icons.getByRole('radio', { name: 'Claude' }).focus();
+    await page.keyboard.down('ArrowLeft');
     await icons.getByRole('radio', { name: 'GPT', checked: true }).waitFor({ timeout: 3000 });
-    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('ArrowLeft');
     await page.locator('.app-titlebar [data-app-icon="GPT"]:visible').waitFor();
     await page.getByRole('combobox', { name: '明暗主题' }).click();
     await page.getByRole('option', { name: '浅色', exact: true }).click();
@@ -535,7 +537,8 @@ test('应用图标可用键盘切换，随主题和重启保留并可恢复', { 
     );
     await second.page.getByRole('button', { name: '恢复全部外观默认值', exact: true }).click();
     await waitForSettings(second.page, DEFAULT_APPEARANCE_SETTINGS);
-    assert.equal(await second.page.locator('.app-titlebar [data-app-icon]').count(), 0);
+    await second.page.getByRole('radio', { name: 'DeepSeek', checked: true }).waitFor();
+    await second.page.locator('.app-titlebar [data-app-icon="DeepSeek"]:visible').waitFor();
   } finally {
     await application?.close();
     await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
@@ -578,7 +581,7 @@ test(
         const deep = read();
         update('GPT');
         const gpt = read();
-        update('default');
+        update('DeepSeek');
         const reset = read();
         const preserved = [
           { target, icon: path.join(desktop, 'user.ico'), iconIndex: 0 },
@@ -601,7 +604,7 @@ test(
         ...result.initial,
         icon: join(project, 'resources', 'app-icons', 'GPT.ico'),
       });
-      assert.deepEqual(result.reset, { ...result.initial, icon: result.initial.target });
+      assert.deepEqual(result.reset, result.deep);
       assert.deepEqual(result.preserved, [true, true, true]);
     } finally {
       await application?.close();
@@ -1387,9 +1390,9 @@ test('旧保存回包不覆盖新编辑或恢复默认，保存失败回退最�
     await page.getByRole('status').filter({ hasText: '外观设置保存失败' }).waitFor();
     await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
     assert.equal(await page.getByRole('combobox', { name: '明暗主题' }).innerText(), '深色');
-    await page.getByRole('radio', { name: 'DeepSeek', exact: true }).click();
-    await page.getByRole('radio', { name: 'LimeA 默认', checked: true }).waitFor();
-    assert.equal(await page.locator('.app-titlebar [data-app-icon]').count(), 0);
+    await page.getByRole('radio', { name: 'GPT', exact: true }).click();
+    await page.getByRole('radio', { name: 'DeepSeek', checked: true }).waitFor();
+    await page.locator('.app-titlebar [data-app-icon="DeepSeek"]:visible').waitFor();
 
     await page.getByRole('button', { name: '返回工作区', exact: true }).click();
     await application.evaluate(() => {

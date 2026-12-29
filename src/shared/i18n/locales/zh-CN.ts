@@ -3029,7 +3029,6 @@ export const zhCN = {
     appearance: '外观',
     appearanceDescription: '选择应用图标，调整界面配色与消息排版。',
     appIconTitle: '应用图标',
-    appIconDefault: 'LimeA 默认',
     appIconDescription:
       '选一位 AI 娘，立即更换标题栏和托盘图标。Windows 安装版还会同步默认的桌面快捷方式。',
     colorSchemeTitle: '明暗主题',

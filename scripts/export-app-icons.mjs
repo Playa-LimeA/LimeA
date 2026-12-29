@@ -2,7 +2,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { APP_ICONS } from '../src/shared/contracts/appearance.ts';
+import { APP_ICONS, DEFAULT_APP_ICON } from '../src/shared/contracts/appearance.ts';
 
 const input = process.argv[2];
 if (!input) throw new Error('请提供各角色 SVG 所在目录');
@@ -12,8 +12,12 @@ await mkdir(output, { recursive: true });
 // Windows ICO 目录中每项指向一张独立的透明 PNG，宽高为 0 表示 256。
 const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
 for (const name of APP_ICONS) {
-  if (name === 'default') continue;
-  const source = sharp(join(input, name + '.svg'), { density: 576 });
+  const svg = join(input, name + '.svg');
+  if (name === DEFAULT_APP_ICON) {
+    // 直接从矢量稿导出高分辨率打包图标，供 macOS、Linux 和运行时回退使用。
+    await sharp(svg, { density: 1152 }).resize(1024, 1024).png().toFile('resources/icon.png');
+  }
+  const source = sharp(svg, { density: 576 });
   const images = await Promise.all(
     sizes.map((size) => source.clone().resize(size, size).png().toBuffer()),
   );

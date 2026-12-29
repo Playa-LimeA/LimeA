@@ -3206,7 +3206,6 @@ export const enUS = {
     appearance: 'Appearance',
     appearanceDescription: 'Choose an app icon, interface colors and message typography.',
     appIconTitle: 'App icon',
-    appIconDefault: 'LimeA default',
     appIconDescription:
       'Pick a character for the title bar and tray. On Windows, the installed app also updates its default desktop shortcut.',
     colorSchemeTitle: 'Color scheme',
