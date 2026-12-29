@@ -82,7 +82,7 @@ Microsoft MXC
 ================================================================================
 许可 / License:   MIT License
 版权 / Copyright: Copyright (c) 2023 LobeHub
-引入范围:         26 个官方静态厂商、模型、编程智能体及 ModelContextProtocol SVG，随默认界面打包；未引入 LobeHub 界面组件。
+引入范围:         32 个官方静态厂商、聚合平台、模型、编程智能体及 ModelContextProtocol SVG，随默认界面打包；未引入 LobeHub 界面组件。
 资源目录:         src/ui/default/assets/model-vendors
 组件:             src/ui/default/components/brand-icon.tsx、model-vendor-icon.tsx、model-icon.tsx
 来源包:           @lobehub/icons-static-svg 1.95.1
@@ -93,7 +93,7 @@ Microsoft MXC
 说明:             除下述主题适配外保留 SVG 原始内容；GLM 和智谱统一使用 Z.ai 标识，小米使用 XiaomiMiMo 标识。
                   阿里云百炼使用 alibabacloud-color.svg，火山方舟使用 volcengine-color.svg，
                   模型使用 Claude、Qwen、Doubao、Gemma、Grok、Meta、Mistral、Cohere、Yi 的独立标识。
-                  26 个资源均取自上述固定版本；MCP 导航使用 mcp.svg。
+                  32 个资源均取自上述固定版本；MCP 导航使用 mcp.svg。
                   编程智能体列表使用 DeepSeek、Codex、Claude Code、Antigravity、Cursor、OpenCode 标识。
                   单色 SVG 通过遮罩继承界面文字颜色，彩色 SVG 保留上游配色。
                   Kimi 图标在原始路径上增加宿主主题适配：浅色使用黑色 K，深色使用白色 K，蓝色点缀保留原色。

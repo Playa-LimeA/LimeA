@@ -1,4 +1,8 @@
 import {
+  ENDPOINT_RULES as aggregatorEndpoints,
+  RULES as aggregators,
+} from './vendors/aggregators.ts';
+import {
   ENDPOINT_RULES as alibabaEndpoints,
   OFFERING_RULES as alibabaOfferings,
   RULES as alibaba,
@@ -64,6 +68,7 @@ import type { OfferingRule, ProviderEndpointRule, ProviderRule } from './vendors
  */
 
 export {
+  AGGREGATORS,
   BASE,
   PROVIDER_IDS,
   PROVIDER_NAME_BASELINE,
@@ -92,6 +97,7 @@ export const PROVIDER_RULES: ProviderRule[] = [
   ...google,
   ...xai,
   ...meta,
+  ...aggregators,
 ];
 
 /** 按渠道独立记录有官方依据的协议根地址，不随同厂商套餐自动回落。顺序与 PROVIDER_RULES 一致。 */
@@ -108,6 +114,7 @@ export const PROVIDER_ENDPOINT_RULES: ProviderEndpointRule[] = [
   ...googleEndpoints,
   ...xaiEndpoints,
   ...metaEndpoints,
+  ...aggregatorEndpoints,
 ];
 
 /** 单条 offering 级别的例外：同一渠道内按模型区分的能力（如小米只有 v2.5+ 支持联网搜索）。 */

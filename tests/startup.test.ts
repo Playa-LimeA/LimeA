@@ -34,8 +34,8 @@ async function chooseNewModelService(page, vendorId, providerId) {
   await page.locator('.settings-vendor-card').first().waitFor();
   assert.equal(
     await page.locator('.settings-vendor-card').count(),
-    12,
-    '选择页应展示目录维护的 12 个厂商',
+    18,
+    '选择页应展示 12 个厂商和 6 个聚合平台',
   );
   await page.locator(`.settings-vendor-card[data-vendor-id="${vendorId}"]`).click();
   // 只有一个渠道的厂商直接进入编辑，多渠道厂商再选套餐或接口。
@@ -228,6 +228,97 @@ test('Meta 服务商可选 Muse 模型，切换协议并保存后重启仍可用
     await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
   }
 });
+
+test(
+  '聚合平台单独分组，硅基流动两站独立，OpenRouter 可保存带后缀的模型',
+  { timeout: 60_000 },
+  async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'limea-aggregator-settings-'));
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      LIMEA_DISABLE_SANDBOX_SETUP: '1',
+      LIMEA_USER_DATA_DIR: userData,
+      LIMEA_SKIP_FIRST_LAUNCH: '1',
+    };
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.ELECTRON_RENDERER_URL;
+    let application;
+    try {
+      application = await electron.launch({ executablePath, args: [project], env });
+      const page = await application.firstWindow();
+      await chooseProfileLanguage(page, '简体中文');
+      await page.locator('.sidebar-settings').click();
+      await page.getByRole('button', { name: '模型设置', exact: true }).click();
+      await page.getByRole('button', { name: '添加模型服务商', exact: true }).click();
+      const platforms = page.getByRole('group', { name: '聚合平台', exact: true });
+      await platforms.waitFor();
+      assert.equal(
+        await page
+          .getByRole('group', { name: '选择厂商', exact: true })
+          .locator('.settings-vendor-card')
+          .count(),
+        12,
+      );
+      assert.deepEqual(
+        await platforms
+          .locator('.settings-vendor-card')
+          .evaluateAll((cards) => cards.map((card) => card.dataset.vendorId)),
+        ['openrouter', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux'],
+      );
+      await platforms.scrollIntoViewIfNeeded();
+      await page.mouse.move(30, 25);
+      await page.screenshot({
+        path: join(project, 'artifacts/aggregator-vendor-picker.png'),
+        animations: 'disabled',
+      });
+      await platforms.locator('[data-vendor-id="siliconflow"]').click();
+      const options = page.locator('.settings-channel-card');
+      assert.equal(await options.count(), 2);
+      for (const [provider, region] of [
+        ['siliconflow-cn', 'cn'],
+        ['siliconflow', 'com'],
+      ]) {
+        await page.locator(`.settings-channel-card[data-provider-id="${provider}"]`).click();
+        assert.equal(
+          await page.locator('#model-base-url').inputValue(),
+          `https://api.siliconflow.${region}/v1`,
+        );
+        assert.equal(await page.locator('#model-api-key').inputValue(), '');
+        await page.locator('#model-api-key').fill(`local-test-${region}`);
+        await page.locator('.settings-model-back').click();
+      }
+      await platforms.locator('[data-vendor-id="openrouter"]').click();
+      assert.equal(await page.locator('#model-api-key').inputValue(), '');
+      assert.equal(
+        await page.locator('#model-base-url').inputValue(),
+        'https://openrouter.ai/api/v1',
+      );
+      assert.equal(
+        await page
+          .locator('.settings-protocol-option[aria-pressed="true"]')
+          .getAttribute('data-protocol'),
+        'chat-completions',
+      );
+      await page.getByRole('button', { name: '添加模型', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: '添加模型', exact: true });
+      const offeringId = 'openrouter/google/gemma-4-26b-a4b-it:free';
+      await dialog.locator(`[role="switch"][data-offering-id="${offeringId}"]`).check();
+      await dialog.getByRole('button', { name: '完成', exact: true }).click();
+      await page.locator('#model-api-key').fill('local-test-openrouter');
+      await page.getByRole('button', { name: '保存设置', exact: true }).click();
+      await waitForModelProfileCount(page, 1);
+      const settings = await page.evaluate(() => window.limea.getModelSettings());
+      const [profile] = settings.profiles;
+      assert.equal(profile.providerId, 'openrouter');
+      assert.equal(profile.protocol, 'chat-completions');
+      assert.ok(profile.models.some((model) => model.offeringId === offeringId));
+      assert.ok(!JSON.stringify(settings).includes('local-test-'));
+    } finally {
+      await application?.close();
+      await rm(userData, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
+    }
+  },
+);
 
 test('V4 Pro Responses 官方与自定义地址均允许显式开启原生搜索', { timeout: 45_000 }, async () => {
   const userData = await mkdtemp(join(tmpdir(), 'limea-native-search-settings-'));
@@ -1402,7 +1493,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
               }),
             ),
           );
-          assert.deepEqual(loadedVendorIcons, Array(12).fill(true), '12 个厂商品牌图标应实际加载');
+          assert.deepEqual(loadedVendorIcons, Array(18).fill(true), '厂商与聚合平台图标应全部加载');
           assert.equal(await vendorCards.nth(10).getAttribute('data-vendor-id'), 'xai');
           assert.equal(await vendorCards.nth(11).getAttribute('data-vendor-id'), 'meta');
           await page.mouse.move(30, 25);
@@ -1414,7 +1505,7 @@ test('真实 Electron 冷启动、桥接、单实例、两段式退出与正常�
             '火山方舟应分别展示普通接口和两个套餐',
           );
           const services = await page.evaluate(() => window.limea.listModelServices());
-          assert.equal(services.length, 12);
+          assert.equal(services.length, 18);
           assert.deepEqual(
             (
               await page

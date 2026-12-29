@@ -3258,6 +3258,7 @@ export const zhCN = {
     noServices: '还没有配置模型服务',
     noServicesDescription: '点击上方“添加模型服务商”，选择厂商和套餐后开始配置。',
     chooseVendor: '选择厂商',
+    modelAggregators: '聚合平台',
     chooseChannel: '选择套餐或接口',
     channelCount: '{{count}} 个套餐或接口',
     existingProfiles: '已有 {{count}} 个档案',

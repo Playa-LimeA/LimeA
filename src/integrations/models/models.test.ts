@@ -97,12 +97,14 @@ test('渠道协议默认值和实际可调用范围分开，模型摘要直接�
     const provider = required(getProvider(channel.providerId));
     assert.equal(
       channel.defaultProtocol,
-      provider.vendor === 'anthropic'
-        ? 'anthropic'
-        : provider.protocolBaseURLs?.responses
-          ? 'responses'
-          : 'chat-completions',
-      '默认协议：Anthropic 用 Anthropic Messages，其余优先 Responses，缺失时回落 Chat Completions',
+      provider.aggregator
+        ? 'chat-completions'
+        : provider.vendor === 'anthropic'
+          ? 'anthropic'
+          : provider.protocolBaseURLs?.responses
+            ? 'responses'
+            : 'chat-completions',
+      '聚合平台用 Chat，Anthropic 用 Messages，其余优先 Responses，缺失时回落 Chat',
     );
     assert.deepEqual(channel.runnableProtocols, ['chat-completions', 'anthropic', 'responses']);
     assert.equal(
@@ -405,6 +407,40 @@ test('Meta 入口默认使用 Responses，Muse 图标与推理档位随模型和
   }
 });
 
+function protocolResponse(protocol: string, model: string) {
+  if (protocol === 'anthropic') {
+    return Response.json({
+      id: 'msg_1',
+      type: 'message',
+      role: 'assistant',
+      model,
+      stop_reason: 'end_turn',
+      content: [{ type: 'text', text: '模拟完成' }],
+      usage: { input_tokens: 10, output_tokens: 3 },
+    });
+  }
+  if (protocol === 'responses') {
+    return Response.json({
+      id: 'resp_1',
+      object: 'response',
+      model,
+      created_at: 1,
+      status: 'completed',
+      output: [
+        {
+          id: 'msg_1',
+          type: 'message',
+          role: 'assistant',
+          status: 'completed',
+          content: [{ type: 'output_text', text: '模拟完成', annotations: [] }],
+        },
+      ],
+      usage: { input_tokens: 10, output_tokens: 3, total_tokens: 13 },
+    });
+  }
+  return completionResponse();
+}
+
 test('Meta 三个官方端点只用 Bearer，Messages 自定义网关保留 x-api-key', async () => {
   const apiKey = 'meta-test-only';
   const model = 'muse-spark-1.3';
@@ -431,41 +467,12 @@ test('Meta 三个官方端点只用 Bearer，Messages 自定义网关保留 x-ap
           assert.ok(typeof init?.body === 'string');
           const body = JSON.parse(init.body);
           assert.equal(body.model, model);
-          if (protocol === 'anthropic') {
-            assert.equal(body.output_config.effort, 'high');
-            return Response.json({
-              id: 'msg_1',
-              type: 'message',
-              role: 'assistant',
-              model,
-              stop_reason: 'end_turn',
-              content: [{ type: 'text', text: '模拟完成' }],
-              usage: { input_tokens: 10, output_tokens: 3 },
-            });
-          }
-          if (protocol === 'responses') {
+          if (protocol === 'anthropic') assert.equal(body.output_config.effort, 'high');
+          else if (protocol === 'responses') {
             assert.equal(body.reasoning.effort, 'high');
             assert.equal(body.store, false);
-            return Response.json({
-              id: 'resp_1',
-              object: 'response',
-              model,
-              created_at: 1,
-              status: 'completed',
-              output: [
-                {
-                  id: 'msg_1',
-                  type: 'message',
-                  role: 'assistant',
-                  status: 'completed',
-                  content: [{ type: 'output_text', text: '模拟完成', annotations: [] }],
-                },
-              ],
-              usage: { input_tokens: 10, output_tokens: 3, total_tokens: 13 },
-            });
-          }
-          assert.equal(body.reasoning_effort, 'high');
-          return completionResponse();
+          } else assert.equal(body.reasoning_effort, 'high');
+          return protocolResponse(protocol, model);
         },
       },
     );
@@ -477,6 +484,76 @@ test('Meta 三个官方端点只用 Bearer，Messages 自定义网关保留 x-ap
       maxRetries: 0,
     });
     assert.equal(result.text, '模拟完成');
+  }
+});
+
+test('聚合平台各协议按预设发送完整模型 ID 和对应渠道的凭据', async () => {
+  const vendors = listModelServices().filter((vendor) => vendor.aggregator);
+  assert.deepEqual(
+    vendors.map((v) => v.vendorId),
+    ['openrouter', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux'],
+  );
+  const paths = {
+    'chat-completions': 'chat/completions',
+    anthropic: 'messages',
+    responses: 'responses',
+  };
+  const roots: Record<string, string> = {
+    openrouter: 'https://openrouter.ai/api/v1',
+    'siliconflow-cn': 'https://api.siliconflow.cn/v1',
+    siliconflow: 'https://api.siliconflow.com/v1',
+    aihubmix: 'https://aihubmix.com/v1',
+    '302ai': 'https://api.302.ai/v1',
+    vercel: 'https://ai-gateway.vercel.sh/v1',
+    zenmux: 'https://zenmux.ai/api/v1',
+  };
+  for (const channel of vendors.flatMap((vendor) => vendor.channels)) {
+    const id = channel.providerId;
+    const apiKey = `test-only-${id}`;
+    const model = required(
+      channel.models.find((item) =>
+        id === 'openrouter'
+          ? item.apiModelId === 'google/gemma-4-26b-a4b-it:free'
+          : id === 'siliconflow-cn'
+            ? item.apiModelId === 'Pro/moonshotai/Kimi-K2.6'
+            : item.offeringId === channel.defaultOfferingId,
+      ),
+    );
+    assert.equal(channel.defaultProtocol, 'chat-completions');
+    assert.equal(model.defaultBaseURL, roots[id]);
+    for (const protocol of channel.runnableProtocols) {
+      if (id.startsWith('siliconflow') && protocol === 'responses') {
+        assert.equal(channel.protocolBaseURLs[protocol], undefined);
+        continue;
+      }
+      const root =
+        id === 'zenmux' && protocol === 'anthropic'
+          ? 'https://zenmux.ai/api/anthropic/v1'
+          : roots[id];
+      const bearer =
+        protocol !== 'anthropic' || ['openrouter', 'siliconflow-cn', '302ai'].includes(id);
+      const binding = createModelBinding(
+        { apiKey, protocol, offeringId: model.offeringId },
+        {
+          fetch: async (url, init) => {
+            assert.equal(String(url), `${root}/${paths[protocol]}`);
+            const headers = new Headers(init?.headers);
+            assert.equal(headers.get('authorization'), bearer ? `Bearer ${apiKey}` : null);
+            assert.equal(headers.get('x-api-key'), bearer ? null : apiKey);
+            assert.ok(typeof init?.body === 'string');
+            assert.equal(JSON.parse(init.body).model, model.apiModelId);
+            return protocolResponse(protocol, model.apiModelId);
+          },
+        },
+      );
+      const result = await generateText({
+        model: binding.model,
+        providerOptions: binding.providerOptions,
+        prompt: '测试',
+        maxRetries: 0,
+      });
+      assert.equal(result.text, '模拟完成');
+    }
   }
 });
 

@@ -271,6 +271,7 @@ export interface ModelServiceChannel {
 export interface ModelServiceVendor {
   vendorId: string;
   name: string;
+  aggregator?: boolean;
   channels: ModelServiceChannel[];
   source?: 'plugin';
   iconUrl?: string;

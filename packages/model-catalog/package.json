@@ -1,7 +1,7 @@
 {
   "name": "@limea/model-catalog",
   "version": "0.1.0",
-  "description": "离线可用的模型元数据与能力解析层（openai / anthropic / glm / kimi / deepseek / 豆包 Seed / 阿里 / 小米 / minimax / gemini / xai / meta）",
+  "description": "离线模型元数据与能力解析层，覆盖原厂、地区、套餐与聚合平台渠道",
   "private": true,
   "type": "module",
   "sideEffects": false,

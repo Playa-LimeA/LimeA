@@ -1,7 +1,7 @@
 // 本文件由 scripts/build-catalog.ts 生成，请勿手工编辑。
-// 数据来源：https://models.dev/api.json（摘要 824c0e55+meta.29d93638）
+// 数据来源：https://models.dev/api.json（摘要 824c0e55+meta.29d93638+aggregators.29d93638）
 // 上游 models.dev 依 MIT License 分发，Copyright (c) 2025 models.dev
-// 生成时间：2026-12-29T01:43:10.375Z
+// 生成时间：2026-12-29T01:58:38.662Z
 import type { CatalogSnapshot } from '../schema.ts';
 
 /** 递归冻结，防止调用方改到全局快照 */
@@ -19,11 +19,11 @@ function freeze<T>(value: T): T {
 // 数据是否合规由 scripts/validate.ts 用 Schema 实际校验。
 const raw: unknown = {
   "schemaVersion": 1,
-  "snapshotVersion": "2026-12-29+824c0e55+meta.29d93638",
-  "generatedAt": "2026-12-29T01:43:10.375Z",
+  "snapshotVersion": "2026-12-29+824c0e55+meta.29d93638+aggregators.29d93638",
+  "generatedAt": "2026-12-29T01:58:38.662Z",
   "upstream": {
     "source": "https://models.dev/api.json",
-    "digest": "824c0e55+meta.29d93638"
+    "digest": "824c0e55+meta.29d93638+aggregators.29d93638"
   },
   "providers": [
     {
@@ -493,6 +493,121 @@ const raw: unknown = {
       "doc": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
       "env": [
         "KIMI_API_KEY"
+      ]
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "vendor": "openrouter",
+      "aggregator": true,
+      "sdkPackage": "@openrouter/ai-sdk-provider",
+      "apiBase": "https://openrouter.ai/api/v1",
+      "protocolBaseURLs": {
+        "chat-completions": "https://openrouter.ai/api/v1",
+        "responses": "https://openrouter.ai/api/v1",
+        "anthropic": "https://openrouter.ai/api/v1"
+      },
+      "doc": "https://openrouter.ai/models",
+      "env": [
+        "OPENROUTER_API_KEY"
+      ]
+    },
+    {
+      "id": "siliconflow-cn",
+      "name": "硅基流动（中国站）",
+      "vendor": "siliconflow",
+      "aggregator": true,
+      "sdkPackage": "@ai-sdk/openai-compatible",
+      "apiBase": "https://api.siliconflow.cn/v1",
+      "protocolBaseURLs": {
+        "chat-completions": "https://api.siliconflow.cn/v1",
+        "anthropic": "https://api.siliconflow.cn/v1"
+      },
+      "doc": "https://cloud.siliconflow.com/models",
+      "env": [
+        "SILICONFLOW_CN_API_KEY"
+      ]
+    },
+    {
+      "id": "siliconflow",
+      "name": "硅基流动（国际站）",
+      "vendor": "siliconflow",
+      "aggregator": true,
+      "sdkPackage": "@ai-sdk/openai-compatible",
+      "apiBase": "https://api.siliconflow.com/v1",
+      "protocolBaseURLs": {
+        "chat-completions": "https://api.siliconflow.com/v1",
+        "anthropic": "https://api.siliconflow.com/v1"
+      },
+      "doc": "https://cloud.siliconflow.com/models",
+      "env": [
+        "SILICONFLOW_API_KEY"
+      ]
+    },
+    {
+      "id": "aihubmix",
+      "name": "AIHubMix",
+      "vendor": "aihubmix",
+      "aggregator": true,
+      "sdkPackage": "@aihubmix/ai-sdk-provider",
+      "protocolBaseURLs": {
+        "chat-completions": "https://aihubmix.com/v1",
+        "responses": "https://aihubmix.com/v1",
+        "anthropic": "https://aihubmix.com/v1"
+      },
+      "doc": "https://docs.aihubmix.com",
+      "env": [
+        "AIHUBMIX_API_KEY"
+      ]
+    },
+    {
+      "id": "302ai",
+      "name": "302.AI",
+      "vendor": "302ai",
+      "aggregator": true,
+      "sdkPackage": "@ai-sdk/openai-compatible",
+      "apiBase": "https://api.302.ai/v1",
+      "protocolBaseURLs": {
+        "chat-completions": "https://api.302.ai/v1",
+        "responses": "https://api.302.ai/v1",
+        "anthropic": "https://api.302.ai/v1"
+      },
+      "doc": "https://doc.302.ai",
+      "env": [
+        "302AI_API_KEY"
+      ]
+    },
+    {
+      "id": "vercel",
+      "name": "Vercel AI Gateway",
+      "vendor": "vercel",
+      "aggregator": true,
+      "sdkPackage": "@ai-sdk/gateway",
+      "protocolBaseURLs": {
+        "chat-completions": "https://ai-gateway.vercel.sh/v1",
+        "responses": "https://ai-gateway.vercel.sh/v1",
+        "anthropic": "https://ai-gateway.vercel.sh/v1"
+      },
+      "doc": "https://github.com/vercel/ai/tree/5eb85cc45a259553501f535b8ac79a77d0e79223/packages/gateway",
+      "env": [
+        "AI_GATEWAY_API_KEY"
+      ]
+    },
+    {
+      "id": "zenmux",
+      "name": "ZenMux",
+      "vendor": "zenmux",
+      "aggregator": true,
+      "sdkPackage": "@ai-sdk/openai-compatible",
+      "apiBase": "https://zenmux.ai/api/v1",
+      "protocolBaseURLs": {
+        "chat-completions": "https://zenmux.ai/api/v1",
+        "responses": "https://zenmux.ai/api/v1",
+        "anthropic": "https://zenmux.ai/api/anthropic/v1"
+      },
+      "doc": "https://docs.zenmux.ai",
+      "env": [
+        "ZENMUX_API_KEY"
       ]
     },
     {
@@ -15884,6 +15999,10221 @@ const raw: unknown = {
     }
   ],
   "offerings": [
+    {
+      "id": "302ai/MiniMax-M2.1",
+      "providerId": "302ai",
+      "modelId": "minimax/MiniMax-M2.1",
+      "apiModelId": "MiniMax-M2.1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/MiniMax-M2.7",
+      "providerId": "302ai",
+      "modelId": "minimax/MiniMax-M2.7",
+      "apiModelId": "MiniMax-M2.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/MiniMax-M3",
+      "providerId": "302ai",
+      "modelId": "minimax/MiniMax-M3",
+      "apiModelId": "MiniMax-M3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/MiniMax-M3.1-Flash",
+      "providerId": "302ai",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "MiniMax-M3.1-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/MiniMax-M4",
+      "providerId": "302ai",
+      "modelId": "minimax/MiniMax-M4",
+      "apiModelId": "MiniMax-M4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-fable-5",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-fable-5",
+      "apiModelId": "claude-fable-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-fable-5-1",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-fable-5-1",
+      "apiModelId": "claude-fable-5-1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-fable-5-2",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-fable-5-2",
+      "apiModelId": "claude-fable-5-2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-haiku-4-5",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-haiku-4-5",
+      "apiModelId": "claude-haiku-4-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-haiku-4-5-20251001",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-haiku-4-5-20251001",
+      "apiModelId": "claude-haiku-4-5-20251001",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-haiku-5-5",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-haiku-5-5",
+      "apiModelId": "claude-haiku-5-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-opus-4-7",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-opus-4-7",
+      "apiModelId": "claude-opus-4-7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-opus-4-7-thinking",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-opus-4-7",
+      "apiModelId": "claude-opus-4-7-thinking",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-opus-4-8",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-opus-4-8",
+      "apiModelId": "claude-opus-4-8",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-opus-5",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-opus-5",
+      "apiModelId": "claude-opus-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-opus-5-5",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-opus-5-5",
+      "apiModelId": "claude-opus-5-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-opus-5-thinking",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-opus-5",
+      "apiModelId": "claude-opus-5-thinking",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-sonnet-4-6",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-sonnet-4-6",
+      "apiModelId": "claude-sonnet-4-6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-sonnet-4-6-thinking",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-sonnet-4-6",
+      "apiModelId": "claude-sonnet-4-6-thinking",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-sonnet-5",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-sonnet-5",
+      "apiModelId": "claude-sonnet-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/claude-sonnet-5-5",
+      "providerId": "302ai",
+      "modelId": "anthropic/claude-sonnet-5-5",
+      "apiModelId": "claude-sonnet-5-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/deepseek-flash",
+      "providerId": "302ai",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "deepseek-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/deepseek-v3.2",
+      "providerId": "302ai",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "deepseek-v3.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 128000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 8192
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/deepseek-v3.2-thinking",
+      "providerId": "302ai",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "deepseek-v3.2-thinking",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 128000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/deepseek-v4.1-flash-1214",
+      "providerId": "302ai",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4.1-flash-1214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gemini-3-flash-preview",
+      "providerId": "302ai",
+      "modelId": "google/gemini-3-flash-preview",
+      "apiModelId": "gemini-3-flash-preview",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gemini-3.1-pro-preview",
+      "providerId": "302ai",
+      "modelId": "google/gemini-3.1-pro-preview",
+      "apiModelId": "gemini-3.1-pro-preview",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gemini-3.5-flash-lite",
+      "providerId": "302ai",
+      "modelId": "google/gemini-3.5-flash-lite",
+      "apiModelId": "gemini-3.5-flash-lite",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gemini-3.6-flash",
+      "providerId": "302ai",
+      "modelId": "google/gemini-3.6-flash",
+      "apiModelId": "gemini-3.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gemini-3.8-flash",
+      "providerId": "302ai",
+      "modelId": "google/gemini-3.8-flash",
+      "apiModelId": "gemini-3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gemini-4-carbon",
+      "providerId": "302ai",
+      "modelId": "google/gemini-4-carbon",
+      "apiModelId": "gemini-4-carbon",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gemini-4-hydrogen",
+      "providerId": "302ai",
+      "modelId": "google/gemini-4-hydrogen",
+      "apiModelId": "gemini-4-hydrogen",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gemini-4-neon",
+      "providerId": "302ai",
+      "modelId": "google/gemini-4-neon",
+      "apiModelId": "gemini-4-neon",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-4.5",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-4.5",
+      "apiModelId": "glm-4.5",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 131072,
+        "maxInputTokens": null,
+        "maxOutputTokens": 98304
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-4.5v",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-4.5v",
+      "apiModelId": "glm-4.5v",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 65536,
+        "maxInputTokens": null,
+        "maxOutputTokens": 16384
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-4.6",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-4.6",
+      "apiModelId": "glm-4.6",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-4.6v",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-4.6v",
+      "apiModelId": "glm-4.6v",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 131072,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-4.7",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-4.7",
+      "apiModelId": "glm-4.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-5",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-5",
+      "apiModelId": "glm-5",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-5-turbo",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-5-turbo",
+      "apiModelId": "glm-5-turbo",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-5.1",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-5.1",
+      "apiModelId": "glm-5.1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-5.2",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "glm-5.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-5.3",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "glm-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-5.3-flash",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "glm-5.3-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-5.4",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/glm-5v-turbo",
+      "providerId": "302ai",
+      "modelId": "zhipuai/glm-5v-turbo",
+      "apiModelId": "glm-5v-turbo",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.2",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.2",
+      "apiModelId": "gpt-5.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.4",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.4",
+      "apiModelId": "gpt-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.4-mini",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.4-mini",
+      "apiModelId": "gpt-5.4-mini",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.5",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.5",
+      "apiModelId": "gpt-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.6-luna",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.6-luna",
+      "apiModelId": "gpt-5.6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.6-luna-pro",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.6-luna",
+      "apiModelId": "gpt-5.6-luna-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.6-sol",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.6-sol",
+      "apiModelId": "gpt-5.6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.6-sol-pro",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.6-sol",
+      "apiModelId": "gpt-5.6-sol-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.6-terra",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.6-terra",
+      "apiModelId": "gpt-5.6-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-5.6-terra-pro",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-5.6-terra",
+      "apiModelId": "gpt-5.6-terra-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-6-astra",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-6-astra",
+      "apiModelId": "gpt-6-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-6-luna",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-6-luna",
+      "apiModelId": "gpt-6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-6-sol",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-6-sol",
+      "apiModelId": "gpt-6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-6.1-sol",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-6.1-sol",
+      "apiModelId": "gpt-6.1-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-6.1-terra",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-6.1-terra",
+      "apiModelId": "gpt-6.1-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-6.2-astra",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-6.2-astra",
+      "apiModelId": "gpt-6.2-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-6.2-sol",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-6.2-sol",
+      "apiModelId": "gpt-6.2-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/gpt-6.3-astra",
+      "providerId": "302ai",
+      "modelId": "openai/gpt-6.3-astra",
+      "apiModelId": "gpt-6.3-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/grok-4.20-beta-0309-reasoning",
+      "providerId": "302ai",
+      "modelId": "xai/grok-4.20-0309-reasoning",
+      "apiModelId": "grok-4.20-beta-0309-reasoning",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 2000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/grok-4.3",
+      "providerId": "302ai",
+      "modelId": "xai/grok-4.3",
+      "apiModelId": "grok-4.3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/grok-4.5",
+      "providerId": "302ai",
+      "modelId": "xai/grok-4.5",
+      "apiModelId": "grok-4.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/grok-4.6",
+      "providerId": "302ai",
+      "modelId": "xai/grok-4.6",
+      "apiModelId": "grok-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/grok-4.7",
+      "providerId": "302ai",
+      "modelId": "xai/grok-4.7",
+      "apiModelId": "grok-4.7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/kimi-k2.6",
+      "providerId": "302ai",
+      "modelId": "moonshotai/kimi-k2.6",
+      "apiModelId": "kimi-k2.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/kimi-k2.7-code",
+      "providerId": "302ai",
+      "modelId": "moonshotai/kimi-k2.7-code",
+      "apiModelId": "kimi-k2.7-code",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/kimi-k3",
+      "providerId": "302ai",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "kimi-k3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/kimi-k3.1-pro",
+      "providerId": "302ai",
+      "modelId": "moonshotai/kimi-k3.1-pro",
+      "apiModelId": "kimi-k3.1-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/kimi-k3.1-pro-highspeed",
+      "providerId": "302ai",
+      "modelId": "moonshotai/kimi-k3.1-pro-highspeed",
+      "apiModelId": "kimi-k3.1-pro-highspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen3.6-35b-a3b",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen3.6-35b-a3b",
+      "apiModelId": "qwen3.6-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen3.6-flash",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen3.6-flash",
+      "apiModelId": "qwen3.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen3.6-plus",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen3.6-plus",
+      "apiModelId": "qwen3.6-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen3.7-max",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen3.7-max",
+      "apiModelId": "qwen3.7-max",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen3.7-max-2026-06-08",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen3.7-max",
+      "apiModelId": "qwen3.7-max-2026-06-08",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen3.7-plus",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen3.7-plus",
+      "apiModelId": "qwen3.7-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen3.8-flash",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen3.8-flash",
+      "apiModelId": "qwen3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen3.8-max",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen3.8-max",
+      "apiModelId": "qwen3.8-max",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen3.8-omni-flash",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen3.8-omni-flash",
+      "apiModelId": "qwen3.8-omni-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "302ai/qwen4-max",
+      "providerId": "302ai",
+      "modelId": "alibaba/qwen4-max",
+      "apiModelId": "qwen4-max",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-fable-5",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-fable-5",
+      "apiModelId": "claude-fable-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-fable-5-1",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-fable-5-1",
+      "apiModelId": "claude-fable-5-1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-fable-5-2",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-fable-5-2",
+      "apiModelId": "claude-fable-5-2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-haiku-4-5",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-haiku-4-5",
+      "apiModelId": "claude-haiku-4-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-haiku-5-5",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-haiku-5-5",
+      "apiModelId": "claude-haiku-5-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-opus-4-6",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-opus-4-6",
+      "apiModelId": "claude-opus-4-6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-opus-4-6-think",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-opus-4-6",
+      "apiModelId": "claude-opus-4-6-think",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-opus-4-7",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-opus-4-7",
+      "apiModelId": "claude-opus-4-7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-opus-4-7-think",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-opus-4-7",
+      "apiModelId": "claude-opus-4-7-think",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-opus-4-8",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-opus-4-8",
+      "apiModelId": "claude-opus-4-8",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-opus-4-8-think",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-opus-4-8",
+      "apiModelId": "claude-opus-4-8-think",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-opus-5",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-opus-5",
+      "apiModelId": "claude-opus-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-opus-5-5",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-opus-5-5",
+      "apiModelId": "claude-opus-5-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-sonnet-4-6",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-sonnet-4-6",
+      "apiModelId": "claude-sonnet-4-6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-sonnet-4-6-think",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-sonnet-4-6",
+      "apiModelId": "claude-sonnet-4-6-think",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-sonnet-5",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-sonnet-5",
+      "apiModelId": "claude-sonnet-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/claude-sonnet-5-5",
+      "providerId": "aihubmix",
+      "modelId": "anthropic/claude-sonnet-5-5",
+      "apiModelId": "claude-sonnet-5-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/coding-glm-5.1",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5.1",
+      "apiModelId": "coding-glm-5.1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/coding-glm-5.1-free",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5.1",
+      "apiModelId": "coding-glm-5.1-free",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/coding-glm-5.2-free",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "coding-glm-5.2-free",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/coding-glm-5.3-flash-free",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "coding-glm-5.3-flash-free",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/coding-glm-5.3-free",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "coding-glm-5.3-free",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/coding-minimax-m2.7",
+      "providerId": "aihubmix",
+      "modelId": "minimax/MiniMax-M2.7",
+      "apiModelId": "coding-minimax-m2.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128100
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/coding-minimax-m2.7-free",
+      "providerId": "aihubmix",
+      "modelId": "minimax/MiniMax-M2.7",
+      "apiModelId": "coding-minimax-m2.7-free",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128100
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/deepseek-v4-flash-0731",
+      "providerId": "aihubmix",
+      "modelId": "deepseek/deepseek-v4-flash-0731",
+      "apiModelId": "deepseek-v4-flash-0731",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/deepseek-v4-flash-0731-fast",
+      "providerId": "aihubmix",
+      "modelId": "deepseek/deepseek-v4-flash-0731",
+      "apiModelId": "deepseek-v4-flash-0731-fast",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/deepseek-v4-pro-0813",
+      "providerId": "aihubmix",
+      "modelId": "deepseek/deepseek-v4-pro-0813",
+      "apiModelId": "deepseek-v4-pro-0813",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/deepseek-v4.1-flash",
+      "providerId": "aihubmix",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "deepseek-v4.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/deepseek-v4.1-flash-1214",
+      "providerId": "aihubmix",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek-v4.1-flash-1214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/doubao-seed-2-0-lite-260428",
+      "providerId": "aihubmix",
+      "modelId": "bytedance-seed/seed-2.0-lite",
+      "apiModelId": "doubao-seed-2-0-lite-260428",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/doubao-seed-2-0-mini-260428",
+      "providerId": "aihubmix",
+      "modelId": "bytedance-seed/seed-2.0-mini",
+      "apiModelId": "doubao-seed-2-0-mini-260428",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-3-flash-preview",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-3-flash-preview",
+      "apiModelId": "gemini-3-flash-preview",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-3.1-flash-lite-image",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-3.1-flash-lite-image",
+      "apiModelId": "gemini-3.1-flash-lite-image",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text",
+          "image"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 65536,
+        "maxInputTokens": null,
+        "maxOutputTokens": 4096
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-3.1-pro-preview",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-3.1-pro-preview",
+      "apiModelId": "gemini-3.1-pro-preview",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-3.1-pro-preview-customtools",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-3.1-pro-preview-customtools",
+      "apiModelId": "gemini-3.1-pro-preview-customtools",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-3.5-flash-lite",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-3.5-flash-lite",
+      "apiModelId": "gemini-3.5-flash-lite",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-3.6-flash",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-3.6-flash",
+      "apiModelId": "gemini-3.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-3.8-flash",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-3.8-flash",
+      "apiModelId": "gemini-3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-4-carbon",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-4-carbon",
+      "apiModelId": "gemini-4-carbon",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-4-hydrogen",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-4-hydrogen",
+      "apiModelId": "gemini-4-hydrogen",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemini-4-neon",
+      "providerId": "aihubmix",
+      "modelId": "google/gemini-4-neon",
+      "apiModelId": "gemini-4-neon",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemma-4-26b-a4b-it-free",
+      "providerId": "aihubmix",
+      "modelId": "google/gemma-4-26b-a4b-it",
+      "apiModelId": "gemma-4-26b-a4b-it-free",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gemma-4-31b-it-free",
+      "providerId": "aihubmix",
+      "modelId": "google/gemma-4-31b-it",
+      "apiModelId": "gemma-4-31b-it-free",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-4.5v",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-4.5v",
+      "apiModelId": "glm-4.5v",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 65536,
+        "maxInputTokens": null,
+        "maxOutputTokens": 16384
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-4.6",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-4.6",
+      "apiModelId": "glm-4.6",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-4.6v",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-4.6v",
+      "apiModelId": "glm-4.6v",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 131072,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-4.7",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-4.7",
+      "apiModelId": "glm-4.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-4.7-flash-free",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-4.7-flash",
+      "apiModelId": "glm-4.7-flash-free",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-5.2",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "glm-5.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-5.3",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "glm-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-5.3-flash",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "glm-5.3-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-5.4",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/glm-5v-turbo",
+      "providerId": "aihubmix",
+      "modelId": "zhipuai/glm-5v-turbo",
+      "apiModelId": "glm-5v-turbo",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-5.2",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-5.2",
+      "apiModelId": "gpt-5.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-5.4",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-5.4",
+      "apiModelId": "gpt-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-5.4-mini",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-5.4-mini",
+      "apiModelId": "gpt-5.4-mini",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-5.5",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-5.5",
+      "apiModelId": "gpt-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-5.5-pro",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-5.5-pro",
+      "apiModelId": "gpt-5.5-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-5.6-luna",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-5.6-luna",
+      "apiModelId": "gpt-5.6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-5.6-sol",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-5.6-sol",
+      "apiModelId": "gpt-5.6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-5.6-terra",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-5.6-terra",
+      "apiModelId": "gpt-5.6-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-6-astra",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-6-astra",
+      "apiModelId": "gpt-6-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-6-luna",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-6-luna",
+      "apiModelId": "gpt-6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-6-sol",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-6-sol",
+      "apiModelId": "gpt-6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-6.1-sol",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-6.1-sol",
+      "apiModelId": "gpt-6.1-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-6.1-terra",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-6.1-terra",
+      "apiModelId": "gpt-6.1-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-6.2-astra",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-6.2-astra",
+      "apiModelId": "gpt-6.2-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-6.2-sol",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-6.2-sol",
+      "apiModelId": "gpt-6.2-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/gpt-6.3-astra",
+      "providerId": "aihubmix",
+      "modelId": "openai/gpt-6.3-astra",
+      "apiModelId": "gpt-6.3-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/grok-4.3",
+      "providerId": "aihubmix",
+      "modelId": "xai/grok-4.3",
+      "apiModelId": "grok-4.3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/grok-4.5",
+      "providerId": "aihubmix",
+      "modelId": "xai/grok-4.5",
+      "apiModelId": "grok-4.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/grok-4.6",
+      "providerId": "aihubmix",
+      "modelId": "xai/grok-4.6",
+      "apiModelId": "grok-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/grok-4.7",
+      "providerId": "aihubmix",
+      "modelId": "xai/grok-4.7",
+      "apiModelId": "grok-4.7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/kimi-k2.6",
+      "providerId": "aihubmix",
+      "modelId": "moonshotai/kimi-k2.6",
+      "apiModelId": "kimi-k2.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/kimi-k2.7-code",
+      "providerId": "aihubmix",
+      "modelId": "moonshotai/kimi-k2.7-code",
+      "apiModelId": "kimi-k2.7-code",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/kimi-k2.7-code-highspeed",
+      "providerId": "aihubmix",
+      "modelId": "moonshotai/kimi-k2.7-code-highspeed",
+      "apiModelId": "kimi-k2.7-code-highspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/kimi-k3",
+      "providerId": "aihubmix",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "kimi-k3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/mimo-v2.6-flash",
+      "providerId": "aihubmix",
+      "modelId": "xiaomi/mimo-v2.6-flash",
+      "apiModelId": "mimo-v2.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/mimo-v2.6-pro",
+      "providerId": "aihubmix",
+      "modelId": "xiaomi/mimo-v2.6-pro",
+      "apiModelId": "mimo-v2.6-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/mimo-v2.6-pro-ultraspeed",
+      "providerId": "aihubmix",
+      "modelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "apiModelId": "mimo-v2.6-pro-ultraspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/minimax-m2.7",
+      "providerId": "aihubmix",
+      "modelId": "minimax/MiniMax-M2.7",
+      "apiModelId": "minimax-m2.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/minimax-m3",
+      "providerId": "aihubmix",
+      "modelId": "minimax/MiniMax-M3",
+      "apiModelId": "minimax-m3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/muse-spark-1.1",
+      "providerId": "aihubmix",
+      "modelId": "meta/muse-spark-1.1",
+      "apiModelId": "muse-spark-1.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/muse-spark-1.2",
+      "providerId": "aihubmix",
+      "modelId": "meta/muse-spark-1.2",
+      "apiModelId": "muse-spark-1.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/muse-spark-1.3",
+      "providerId": "aihubmix",
+      "modelId": "meta/muse-spark-1.3",
+      "apiModelId": "muse-spark-1.3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.6-35b-a3b",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.6-35b-a3b",
+      "apiModelId": "qwen3.6-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.6-flash",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.6-flash",
+      "apiModelId": "qwen3.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 991000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.6-plus",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.6-plus",
+      "apiModelId": "qwen3.6-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 991000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.7-flash",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.7-flash",
+      "apiModelId": "qwen3.7-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 991000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.7-max",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.7-max",
+      "apiModelId": "qwen3.7-max",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 991000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.7-plus",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.7-plus",
+      "apiModelId": "qwen3.7-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 991000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.8-flash",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.8-flash",
+      "apiModelId": "qwen3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.8-flash-free",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.8-flash",
+      "apiModelId": "qwen3.8-flash-free",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.8-max",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.8-max",
+      "apiModelId": "qwen3.8-max",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 991000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.8-max-free",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.8-max",
+      "apiModelId": "qwen3.8-max-free",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen3.8-omni-flash",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen3.8-omni-flash",
+      "apiModelId": "qwen3.8-omni-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "aihubmix/qwen4-35b-a3b",
+      "providerId": "aihubmix",
+      "modelId": "alibaba/qwen4-35b-a3b",
+      "apiModelId": "qwen4-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
     {
       "id": "alibaba-cn/MiniMax-M2.5",
       "providerId": "alibaba-cn",
@@ -35678,6 +46008,16388 @@ const raw: unknown = {
       "lifecycle": "active"
     },
     {
+      "id": "openrouter/anthropic/claude-fable-5",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-fable-5",
+      "apiModelId": "anthropic/claude-fable-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-fable-5.1",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-fable-5-1",
+      "apiModelId": "anthropic/claude-fable-5.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-fable-5.2",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-fable-5-2",
+      "apiModelId": "anthropic/claude-fable-5.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-haiku-4.5",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-haiku-4-5",
+      "apiModelId": "anthropic/claude-haiku-4.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-haiku-5.5",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-haiku-5-5",
+      "apiModelId": "anthropic/claude-haiku-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-opus-4.6",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-opus-4-6",
+      "apiModelId": "anthropic/claude-opus-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-opus-4.7",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-opus-4-7",
+      "apiModelId": "anthropic/claude-opus-4.7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-opus-4.8",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-opus-4-8",
+      "apiModelId": "anthropic/claude-opus-4.8",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-opus-5",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-opus-5",
+      "apiModelId": "anthropic/claude-opus-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-opus-5.5",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-opus-5-5",
+      "apiModelId": "anthropic/claude-opus-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-sonnet-4.6",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-sonnet-4-6",
+      "apiModelId": "anthropic/claude-sonnet-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-sonnet-5",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-sonnet-5",
+      "apiModelId": "anthropic/claude-sonnet-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/anthropic/claude-sonnet-5.5",
+      "providerId": "openrouter",
+      "modelId": "anthropic/claude-sonnet-5-5",
+      "apiModelId": "anthropic/claude-sonnet-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/bytedance-seed/seed-2-1-turbo",
+      "providerId": "openrouter",
+      "modelId": "bytedance-seed/seed-2.1-turbo",
+      "apiModelId": "bytedance-seed/seed-2-1-turbo",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/bytedance-seed/seed-2.0-lite",
+      "providerId": "openrouter",
+      "modelId": "bytedance-seed/seed-2.0-lite",
+      "apiModelId": "bytedance-seed/seed-2.0-lite",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/bytedance-seed/seed-2.0-mini",
+      "providerId": "openrouter",
+      "modelId": "bytedance-seed/seed-2.0-mini",
+      "apiModelId": "bytedance-seed/seed-2.0-mini",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-r1-0528",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-r1-0528",
+      "apiModelId": "deepseek/deepseek-r1-0528",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 163840,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v3.1-terminus",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v3.1-terminus",
+      "apiModelId": "deepseek/deepseek-v3.1-terminus",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 163840,
+        "maxInputTokens": null,
+        "maxOutputTokens": 163840
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v3.2",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "deepseek/deepseek-v3.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 163840,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v3.2:tee",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "deepseek/deepseek-v3.2:tee",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 163840,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4-flash-0731",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v4-flash-0731",
+      "apiModelId": "deepseek/deepseek-v4-flash-0731",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4-pro",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v4-pro",
+      "apiModelId": "deepseek/deepseek-v4-pro",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4-pro-0813",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v4-pro-0813",
+      "apiModelId": "deepseek/deepseek-v4-pro-0813",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393216
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4.1-flash",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "deepseek/deepseek-v4.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4.1-flash-1017",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-1017",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4.1-flash-1017:tee",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-1017:tee",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4.1-flash-1214",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-1214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/deepseek/deepseek-v4.1-flash-1214:tee",
+      "providerId": "openrouter",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-1214:tee",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-2.5-flash-lite",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-2.5-flash-lite",
+      "apiModelId": "google/gemini-2.5-flash-lite",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65535
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-3-flash-preview",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-3-flash-preview",
+      "apiModelId": "google/gemini-3-flash-preview",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-3.1-flash-lite-image",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-3.1-flash-lite-image",
+      "apiModelId": "google/gemini-3.1-flash-lite-image",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text",
+          "image"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 65536,
+        "maxInputTokens": null,
+        "maxOutputTokens": 4096
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-3.1-pro-preview",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-3.1-pro-preview",
+      "apiModelId": "google/gemini-3.1-pro-preview",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-3.1-pro-preview-customtools",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-3.1-pro-preview-customtools",
+      "apiModelId": "google/gemini-3.1-pro-preview-customtools",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-3.5-flash-lite",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-3.5-flash-lite",
+      "apiModelId": "google/gemini-3.5-flash-lite",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-3.8-flash",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-3.8-flash",
+      "apiModelId": "google/gemini-3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-4-carbon",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-4-carbon",
+      "apiModelId": "google/gemini-4-carbon",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-4-hydrogen",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-4-hydrogen",
+      "apiModelId": "google/gemini-4-hydrogen",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemini-4-neon",
+      "providerId": "openrouter",
+      "modelId": "google/gemini-4-neon",
+      "apiModelId": "google/gemini-4-neon",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it",
+      "providerId": "openrouter",
+      "modelId": "google/gemma-4-26b-a4b-it",
+      "apiModelId": "google/gemma-4-26b-a4b-it",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it:free",
+      "providerId": "openrouter",
+      "modelId": "google/gemma-4-26b-a4b-it",
+      "apiModelId": "google/gemma-4-26b-a4b-it:free",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemma-4-26b-a4b-it:tee",
+      "providerId": "openrouter",
+      "modelId": "google/gemma-4-26b-a4b-it",
+      "apiModelId": "google/gemma-4-26b-a4b-it:tee",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemma-4-31b-it",
+      "providerId": "openrouter",
+      "modelId": "google/gemma-4-31b-it",
+      "apiModelId": "google/gemma-4-31b-it",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 16384
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemma-4-31b-it:free",
+      "providerId": "openrouter",
+      "modelId": "google/gemma-4-31b-it",
+      "apiModelId": "google/gemma-4-31b-it:free",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/google/gemma-4-31b-it:tee",
+      "providerId": "openrouter",
+      "modelId": "google/gemma-4-31b-it",
+      "apiModelId": "google/gemma-4-31b-it:tee",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/meta/muse-ember",
+      "providerId": "openrouter",
+      "modelId": "meta/muse-ember-1.0",
+      "apiModelId": "meta/muse-ember",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/meta/muse-ember-1.1",
+      "providerId": "openrouter",
+      "modelId": "meta/muse-ember-1.1",
+      "apiModelId": "meta/muse-ember-1.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/meta/muse-spark-1.1",
+      "providerId": "openrouter",
+      "modelId": "meta/muse-spark-1.1",
+      "apiModelId": "meta/muse-spark-1.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/meta/muse-spark-1.2",
+      "providerId": "openrouter",
+      "modelId": "meta/muse-spark-1.2",
+      "apiModelId": "meta/muse-spark-1.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/meta/muse-spark-1.3",
+      "providerId": "openrouter",
+      "modelId": "meta/muse-spark-1.3",
+      "apiModelId": "meta/muse-spark-1.3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/meta/muse-wonder",
+      "providerId": "openrouter",
+      "modelId": "meta/muse-wonder-1.0",
+      "apiModelId": "meta/muse-wonder",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/minimax/minimax-m2.7",
+      "providerId": "openrouter",
+      "modelId": "minimax/MiniMax-M2.7",
+      "apiModelId": "minimax/minimax-m2.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 196608,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/minimax/minimax-m3",
+      "providerId": "openrouter",
+      "modelId": "minimax/MiniMax-M3",
+      "apiModelId": "minimax/minimax-m3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 512000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/minimax/minimax-m3.1-flash",
+      "providerId": "openrouter",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "minimax/minimax-m3.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/minimax/minimax-m4",
+      "providerId": "openrouter",
+      "modelId": "minimax/MiniMax-M4",
+      "apiModelId": "minimax/minimax-m4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k2.6",
+      "providerId": "openrouter",
+      "modelId": "moonshotai/kimi-k2.6",
+      "apiModelId": "moonshotai/kimi-k2.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k2.7-code",
+      "providerId": "openrouter",
+      "modelId": "moonshotai/kimi-k2.7-code",
+      "apiModelId": "moonshotai/kimi-k2.7-code",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k3",
+      "providerId": "openrouter",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "moonshotai/kimi-k3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k3.1-pro",
+      "providerId": "openrouter",
+      "modelId": "moonshotai/kimi-k3.1-pro",
+      "apiModelId": "moonshotai/kimi-k3.1-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k3.1-pro:tee",
+      "providerId": "openrouter",
+      "modelId": "moonshotai/kimi-k3.1-pro",
+      "apiModelId": "moonshotai/kimi-k3.1-pro:tee",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65535
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.2",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.2",
+      "apiModelId": "openai/gpt-5.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.2-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.2-pro",
+      "apiModelId": "openai/gpt-5.2-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.4",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.4",
+      "apiModelId": "openai/gpt-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.4-mini",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.4-mini",
+      "apiModelId": "openai/gpt-5.4-mini",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.4-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.4-pro",
+      "apiModelId": "openai/gpt-5.4-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.5",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.5",
+      "apiModelId": "openai/gpt-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.5-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.5-pro",
+      "apiModelId": "openai/gpt-5.5-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.6-luna",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.6-luna",
+      "apiModelId": "openai/gpt-5.6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.6-luna-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.6-luna",
+      "apiModelId": "openai/gpt-5.6-luna-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.6-sol",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.6-sol",
+      "apiModelId": "openai/gpt-5.6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.6-sol-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.6-sol",
+      "apiModelId": "openai/gpt-5.6-sol-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.6-terra",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.6-terra",
+      "apiModelId": "openai/gpt-5.6-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-5.6-terra-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-5.6-terra",
+      "apiModelId": "openai/gpt-5.6-terra-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6-astra",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6-astra",
+      "apiModelId": "openai/gpt-6-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6-astra-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6-astra",
+      "apiModelId": "openai/gpt-6-astra-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6-luna",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6-luna",
+      "apiModelId": "openai/gpt-6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6-luna-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6-luna",
+      "apiModelId": "openai/gpt-6-luna-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6-sol",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6-sol",
+      "apiModelId": "openai/gpt-6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6-sol-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6-sol",
+      "apiModelId": "openai/gpt-6-sol-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6.1-sol",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6.1-sol",
+      "apiModelId": "openai/gpt-6.1-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6.1-sol-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6.1-sol",
+      "apiModelId": "openai/gpt-6.1-sol-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6.1-terra",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6.1-terra",
+      "apiModelId": "openai/gpt-6.1-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6.1-terra-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6.1-terra",
+      "apiModelId": "openai/gpt-6.1-terra-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6.2-astra",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6.2-astra",
+      "apiModelId": "openai/gpt-6.2-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6.2-astra-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6.2-astra",
+      "apiModelId": "openai/gpt-6.2-astra-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6.2-sol",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6.2-sol",
+      "apiModelId": "openai/gpt-6.2-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6.2-sol-pro",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6.2-sol",
+      "apiModelId": "openai/gpt-6.2-sol-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/openai/gpt-6.3-astra",
+      "providerId": "openrouter",
+      "modelId": "openai/gpt-6.3-astra",
+      "apiModelId": "openai/gpt-6.3-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-27b",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.6-27b",
+      "apiModelId": "qwen/qwen3.6-27b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-27b:tee",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.6-27b",
+      "apiModelId": "qwen/qwen3.6-27b:tee",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-35b-a3b",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.6-35b-a3b",
+      "apiModelId": "qwen/qwen3.6-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-flash",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.6-flash",
+      "apiModelId": "qwen/qwen3.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.6-plus",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.6-plus",
+      "apiModelId": "qwen/qwen3.6-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.7-flash",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.7-flash",
+      "apiModelId": "qwen/qwen3.7-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": 991808,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.7-max",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.7-max",
+      "apiModelId": "qwen/qwen3.7-max",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.7-plus",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.7-plus",
+      "apiModelId": "qwen/qwen3.7-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.8-flash",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.8-flash",
+      "apiModelId": "qwen/qwen3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen3.8-omni-flash",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen3.8-omni-flash",
+      "apiModelId": "qwen/qwen3.8-omni-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen4-35b-a3b",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen4-35b-a3b",
+      "apiModelId": "qwen/qwen4-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen4-35b-a3b:tee",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen4-35b-a3b",
+      "apiModelId": "qwen/qwen4-35b-a3b:tee",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/qwen/qwen4-max",
+      "providerId": "openrouter",
+      "modelId": "alibaba/qwen4-max",
+      "apiModelId": "qwen/qwen4-max",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/x-ai/grok-4.20-multi-agent",
+      "providerId": "openrouter",
+      "modelId": "xai/grok-4.20-multi-agent-0309",
+      "apiModelId": "x-ai/grok-4.20-multi-agent",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 2000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/x-ai/grok-4.3",
+      "providerId": "openrouter",
+      "modelId": "xai/grok-4.3",
+      "apiModelId": "x-ai/grok-4.3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/x-ai/grok-4.5",
+      "providerId": "openrouter",
+      "modelId": "xai/grok-4.5",
+      "apiModelId": "x-ai/grok-4.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/x-ai/grok-4.6",
+      "providerId": "openrouter",
+      "modelId": "xai/grok-4.6",
+      "apiModelId": "x-ai/grok-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/x-ai/grok-4.7",
+      "providerId": "openrouter",
+      "modelId": "xai/grok-4.7",
+      "apiModelId": "x-ai/grok-4.7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/xiaomi/mimo-v2.6-flash",
+      "providerId": "openrouter",
+      "modelId": "xiaomi/mimo-v2.6-flash",
+      "apiModelId": "xiaomi/mimo-v2.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/xiaomi/mimo-v2.6-pro",
+      "providerId": "openrouter",
+      "modelId": "xiaomi/mimo-v2.6-pro",
+      "apiModelId": "xiaomi/mimo-v2.6-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/xiaomi/mimo-v2.6-pro-ultraspeed",
+      "providerId": "openrouter",
+      "modelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "apiModelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-4.5-air",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-4.5-air",
+      "apiModelId": "z-ai/glm-4.5-air",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 131072,
+        "maxInputTokens": null,
+        "maxOutputTokens": 98304
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-4.6",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-4.6",
+      "apiModelId": "z-ai/glm-4.6",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-4.6v",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-4.6v",
+      "apiModelId": "z-ai/glm-4.6v",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 131072,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-4.7",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-4.7",
+      "apiModelId": "z-ai/glm-4.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-4.7-flash",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-4.7-flash",
+      "apiModelId": "z-ai/glm-4.7-flash",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 131072,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5",
+      "apiModelId": "z-ai/glm-5",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.1",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.1",
+      "apiModelId": "z-ai/glm-5.1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65535
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.1:tee",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.1",
+      "apiModelId": "z-ai/glm-5.1:tee",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65535
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.2",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "z-ai/glm-5.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.3",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "z-ai/glm-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.3-flash",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "z-ai/glm-5.3-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.3-flash:tee",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "z-ai/glm-5.3-flash:tee",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.3-flashx",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.3-flashx",
+      "apiModelId": "z-ai/glm-5.3-flashx",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.3-flashx-legal",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.3-flashx-legal",
+      "apiModelId": "z-ai/glm-5.3-flashx-legal",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.3:free",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "z-ai/glm-5.3:free",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.3:tee",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "z-ai/glm-5.3:tee",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5.4",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "z-ai/glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "openrouter/z-ai/glm-5v-turbo",
+      "providerId": "openrouter",
+      "modelId": "zhipuai/glm-5v-turbo",
+      "apiModelId": "z-ai/glm-5v-turbo",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/Pro/deepseek-ai/DeepSeek-R1",
+      "providerId": "siliconflow-cn",
+      "modelId": "deepseek/deepseek-r1-0528",
+      "apiModelId": "Pro/deepseek-ai/DeepSeek-R1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 164000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 164000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/Pro/deepseek-ai/DeepSeek-V3",
+      "providerId": "siliconflow-cn",
+      "modelId": "deepseek/deepseek-v3-0324",
+      "apiModelId": "Pro/deepseek-ai/DeepSeek-V3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 164000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 164000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/Pro/deepseek-ai/DeepSeek-V3.2",
+      "providerId": "siliconflow-cn",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "Pro/deepseek-ai/DeepSeek-V3.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 164000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 164000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/Pro/moonshotai/Kimi-K2.6",
+      "providerId": "siliconflow-cn",
+      "modelId": "moonshotai/kimi-k2.6",
+      "apiModelId": "Pro/moonshotai/Kimi-K2.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/Qwen/Qwen3.6-27B",
+      "providerId": "siliconflow-cn",
+      "modelId": "alibaba/qwen3.6-27b",
+      "apiModelId": "Qwen/Qwen3.6-27B",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/Qwen/Qwen3.6-35B-A3B",
+      "providerId": "siliconflow-cn",
+      "modelId": "alibaba/qwen3.6-35b-a3b",
+      "apiModelId": "Qwen/Qwen3.6-35B-A3B",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/deepseek-ai/DeepSeek-R1",
+      "providerId": "siliconflow-cn",
+      "modelId": "deepseek/deepseek-r1-0528",
+      "apiModelId": "deepseek-ai/DeepSeek-R1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 164000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 164000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/deepseek-ai/DeepSeek-V3",
+      "providerId": "siliconflow-cn",
+      "modelId": "deepseek/deepseek-v3-0324",
+      "apiModelId": "deepseek-ai/DeepSeek-V3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 164000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 164000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/deepseek-ai/DeepSeek-V3.2",
+      "providerId": "siliconflow-cn",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "deepseek-ai/DeepSeek-V3.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 164000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 164000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/deepseek-ai/DeepSeek-V4-Pro",
+      "providerId": "siliconflow-cn",
+      "modelId": "deepseek/deepseek-v4-pro",
+      "apiModelId": "deepseek-ai/DeepSeek-V4-Pro",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1049000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 393000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/deepseek-ai/DeepSeek-V4.1-Flash",
+      "providerId": "siliconflow-cn",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "deepseek-ai/DeepSeek-V4.1-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/moonshotai/Kimi-K2.7-Code",
+      "providerId": "siliconflow-cn",
+      "modelId": "moonshotai/kimi-k2.7-code",
+      "apiModelId": "moonshotai/Kimi-K2.7-Code",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/zai-org/GLM-4.5-Air",
+      "providerId": "siliconflow-cn",
+      "modelId": "zhipuai/glm-4.5-air",
+      "apiModelId": "zai-org/GLM-4.5-Air",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 131000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/zai-org/GLM-5.2",
+      "providerId": "siliconflow-cn",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "zai-org/GLM-5.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1049000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/zai-org/GLM-5.3",
+      "providerId": "siliconflow-cn",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "zai-org/GLM-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow-cn/zai-org/GLM-5.3-Flash",
+      "providerId": "siliconflow-cn",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "zai-org/GLM-5.3-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/MiniMaxAI/MiniMax-M3",
+      "providerId": "siliconflow",
+      "modelId": "minimax/MiniMax-M3",
+      "apiModelId": "MiniMaxAI/MiniMax-M3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/Qwen/Qwen3.6-27B",
+      "providerId": "siliconflow",
+      "modelId": "alibaba/qwen3.6-27b",
+      "apiModelId": "Qwen/Qwen3.6-27B",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/Qwen/Qwen3.6-35B-A3B",
+      "providerId": "siliconflow",
+      "modelId": "alibaba/qwen3.6-35b-a3b",
+      "apiModelId": "Qwen/Qwen3.6-35B-A3B",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/deepseek-ai/DeepSeek-R1",
+      "providerId": "siliconflow",
+      "modelId": "deepseek/deepseek-r1-0528",
+      "apiModelId": "deepseek-ai/DeepSeek-R1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 164000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 164000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/deepseek-ai/DeepSeek-V3",
+      "providerId": "siliconflow",
+      "modelId": "deepseek/deepseek-v3-0324",
+      "apiModelId": "deepseek-ai/DeepSeek-V3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 164000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 164000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/deepseek-ai/DeepSeek-V3.2",
+      "providerId": "siliconflow",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "deepseek-ai/DeepSeek-V3.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 164000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 164000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/deepseek-ai/DeepSeek-V4-Flash-0731",
+      "providerId": "siliconflow",
+      "modelId": "deepseek/deepseek-v4-flash-0731",
+      "apiModelId": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/deepseek-ai/DeepSeek-V4-Pro",
+      "providerId": "siliconflow",
+      "modelId": "deepseek/deepseek-v4-pro",
+      "apiModelId": "deepseek-ai/DeepSeek-V4-Pro",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/deepseek-ai/DeepSeek-V4-Pro-0813",
+      "providerId": "siliconflow",
+      "modelId": "deepseek/deepseek-v4-pro-0813",
+      "apiModelId": "deepseek-ai/DeepSeek-V4-Pro-0813",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/google/gemma-4-26B-A4B-it",
+      "providerId": "siliconflow",
+      "modelId": "google/gemma-4-26b-a4b-it",
+      "apiModelId": "google/gemma-4-26B-A4B-it",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/google/gemma-4-31B-it",
+      "providerId": "siliconflow",
+      "modelId": "google/gemma-4-31b-it",
+      "apiModelId": "google/gemma-4-31B-it",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/moonshotai/Kimi-K2.6",
+      "providerId": "siliconflow",
+      "modelId": "moonshotai/kimi-k2.6",
+      "apiModelId": "moonshotai/Kimi-K2.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/moonshotai/Kimi-K2.7-Code",
+      "providerId": "siliconflow",
+      "modelId": "moonshotai/kimi-k2.7-code",
+      "apiModelId": "moonshotai/Kimi-K2.7-Code",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/moonshotai/Kimi-K3",
+      "providerId": "siliconflow",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "moonshotai/Kimi-K3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/zai-org/GLM-4.5-Air",
+      "providerId": "siliconflow",
+      "modelId": "zhipuai/glm-4.5-air",
+      "apiModelId": "zai-org/GLM-4.5-Air",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 131000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/zai-org/GLM-5",
+      "providerId": "siliconflow",
+      "modelId": "zhipuai/glm-5",
+      "apiModelId": "zai-org/GLM-5",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 205000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/zai-org/GLM-5.1",
+      "providerId": "siliconflow",
+      "modelId": "zhipuai/glm-5.1",
+      "apiModelId": "zai-org/GLM-5.1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 205000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/zai-org/GLM-5.2",
+      "providerId": "siliconflow",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "zai-org/GLM-5.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1049000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/zai-org/GLM-5.3",
+      "providerId": "siliconflow",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "zai-org/GLM-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1049000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/zai-org/GLM-5.3-Flash",
+      "providerId": "siliconflow",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "zai-org/GLM-5.3-Flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1049000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "siliconflow/zai-org/GLM-5V-Turbo",
+      "providerId": "siliconflow",
+      "modelId": "zhipuai/glm-5v-turbo",
+      "apiModelId": "zai-org/GLM-5V-Turbo",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen3.6-27b",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen3.6-27b",
+      "apiModelId": "alibaba/qwen3.6-27b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 256000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen3.6-35b-a3b",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen3.6-35b-a3b",
+      "apiModelId": "alibaba/qwen3.6-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen3.6-plus",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen3.6-plus",
+      "apiModelId": "alibaba/qwen3.6-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen3.7-flash",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen3.7-flash",
+      "apiModelId": "alibaba/qwen3.7-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 991000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen3.7-max",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen3.7-max",
+      "apiModelId": "alibaba/qwen3.7-max",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 991000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen3.7-plus",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen3.7-plus",
+      "apiModelId": "alibaba/qwen3.7-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen3.8-flash",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen3.8-flash",
+      "apiModelId": "alibaba/qwen3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 991000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen3.8-omni-flash",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen3.8-omni-flash",
+      "apiModelId": "alibaba/qwen3.8-omni-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen4-35b-a3b",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen4-35b-a3b",
+      "apiModelId": "alibaba/qwen4-35b-a3b",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/alibaba/qwen4-max",
+      "providerId": "vercel",
+      "modelId": "alibaba/qwen4-max",
+      "apiModelId": "alibaba/qwen4-max",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-fable-5",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-fable-5",
+      "apiModelId": "anthropic/claude-fable-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-fable-5.1",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-fable-5-1",
+      "apiModelId": "anthropic/claude-fable-5.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-fable-5.2",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-fable-5-2",
+      "apiModelId": "anthropic/claude-fable-5.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-fable-5.2-fast",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-fable-5-2",
+      "apiModelId": "anthropic/claude-fable-5.2-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-haiku-4.5",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-haiku-4-5",
+      "apiModelId": "anthropic/claude-haiku-4.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-haiku-5.5",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-haiku-5-5",
+      "apiModelId": "anthropic/claude-haiku-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-opus-4.6",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-opus-4-6",
+      "apiModelId": "anthropic/claude-opus-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-opus-4.7",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-opus-4-7",
+      "apiModelId": "anthropic/claude-opus-4.7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-opus-4.8",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-opus-4-8",
+      "apiModelId": "anthropic/claude-opus-4.8",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-opus-5",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-opus-5",
+      "apiModelId": "anthropic/claude-opus-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-opus-5-fast",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-opus-5",
+      "apiModelId": "anthropic/claude-opus-5-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-opus-5.5",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-opus-5-5",
+      "apiModelId": "anthropic/claude-opus-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-opus-5.5-fast",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-opus-5-5",
+      "apiModelId": "anthropic/claude-opus-5.5-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-sonnet-4.6",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-sonnet-4-6",
+      "apiModelId": "anthropic/claude-sonnet-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-sonnet-5",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-sonnet-5",
+      "apiModelId": "anthropic/claude-sonnet-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/anthropic/claude-sonnet-5.5",
+      "providerId": "vercel",
+      "modelId": "anthropic/claude-sonnet-5-5",
+      "apiModelId": "anthropic/claude-sonnet-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/bytedance/seed-2.1-turbo",
+      "providerId": "vercel",
+      "modelId": "bytedance-seed/seed-2.1-turbo",
+      "apiModelId": "bytedance/seed-2.1-turbo",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v3.2",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "deepseek/deepseek-v3.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 128000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 8000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v3.2-thinking",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "deepseek/deepseek-v3.2-thinking",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 128000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 8000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4-flash-0731",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4-flash-0731",
+      "apiModelId": "deepseek/deepseek-v4-flash-0731",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4-pro",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4-pro",
+      "apiModelId": "deepseek/deepseek-v4-pro",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048600,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4-pro-0813",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4-pro-0813",
+      "apiModelId": "deepseek/deepseek-v4-pro-0813",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048600,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4.1-flash",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "deepseek/deepseek-v4.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4.1-flash-1017",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-1017",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4.1-flash-1017-fast",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4.1-flash-1017",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-1017-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4.1-flash-1214",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-1214",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4.1-flash-1214-fast",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-1214-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4.1-flash-1214-ultrafast",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4.1-flash-1214",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-1214-ultrafast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "preview"
+    },
+    {
+      "id": "vercel/deepseek/deepseek-v4.1-flash-fast",
+      "providerId": "vercel",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "deepseek/deepseek-v4.1-flash-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 32768
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-2.5-flash-lite",
+      "providerId": "vercel",
+      "modelId": "google/gemini-2.5-flash-lite",
+      "apiModelId": "google/gemini-2.5-flash-lite",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65535
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-3.1-flash-lite-image",
+      "providerId": "vercel",
+      "modelId": "google/gemini-3.1-flash-lite-image",
+      "apiModelId": "google/gemini-3.1-flash-lite-image",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text",
+          "image"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "unsupported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 65536,
+        "maxInputTokens": null,
+        "maxOutputTokens": 4096
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-3.1-pro-preview",
+      "providerId": "vercel",
+      "modelId": "google/gemini-3.1-pro-preview",
+      "apiModelId": "google/gemini-3.1-pro-preview",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-3.5-flash-lite",
+      "providerId": "vercel",
+      "modelId": "google/gemini-3.5-flash-lite",
+      "apiModelId": "google/gemini-3.5-flash-lite",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-3.6-flash",
+      "providerId": "vercel",
+      "modelId": "google/gemini-3.6-flash",
+      "apiModelId": "google/gemini-3.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-3.8-flash",
+      "providerId": "vercel",
+      "modelId": "google/gemini-3.8-flash",
+      "apiModelId": "google/gemini-3.8-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65535
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-4-carbon",
+      "providerId": "vercel",
+      "modelId": "google/gemini-4-carbon",
+      "apiModelId": "google/gemini-4-carbon",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-4-hydrogen",
+      "providerId": "vercel",
+      "modelId": "google/gemini-4-hydrogen",
+      "apiModelId": "google/gemini-4-hydrogen",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-4-neon",
+      "providerId": "vercel",
+      "modelId": "google/gemini-4-neon",
+      "apiModelId": "google/gemini-4-neon",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemini-4-neon-fast",
+      "providerId": "vercel",
+      "modelId": "google/gemini-4-neon",
+      "apiModelId": "google/gemini-4-neon-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65536
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemma-4-26b-a4b-it",
+      "providerId": "vercel",
+      "modelId": "google/gemma-4-26b-a4b-it",
+      "apiModelId": "google/gemma-4-26b-a4b-it",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/google/gemma-4-31b-it",
+      "providerId": "vercel",
+      "modelId": "google/gemma-4-31b-it",
+      "apiModelId": "google/gemma-4-31b-it",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 256000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/meta/muse-ember",
+      "providerId": "vercel",
+      "modelId": "meta/muse-ember-1.0",
+      "apiModelId": "meta/muse-ember",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/meta/muse-ember-1.1",
+      "providerId": "vercel",
+      "modelId": "meta/muse-ember-1.1",
+      "apiModelId": "meta/muse-ember-1.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/meta/muse-spark-1.1",
+      "providerId": "vercel",
+      "modelId": "meta/muse-spark-1.1",
+      "apiModelId": "meta/muse-spark-1.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/meta/muse-spark-1.2",
+      "providerId": "vercel",
+      "modelId": "meta/muse-spark-1.2",
+      "apiModelId": "meta/muse-spark-1.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/meta/muse-spark-1.3",
+      "providerId": "vercel",
+      "modelId": "meta/muse-spark-1.3",
+      "apiModelId": "meta/muse-spark-1.3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/meta/muse-wonder-1.0",
+      "providerId": "vercel",
+      "modelId": "meta/muse-wonder-1.0",
+      "apiModelId": "meta/muse-wonder-1.0",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/minimax/minimax-m2.1",
+      "providerId": "vercel",
+      "modelId": "minimax/MiniMax-M2.1",
+      "apiModelId": "minimax/minimax-m2.1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/minimax/minimax-m3",
+      "providerId": "vercel",
+      "modelId": "minimax/MiniMax-M3",
+      "apiModelId": "minimax/minimax-m3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/minimax/minimax-m3.1-flash",
+      "providerId": "vercel",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "minimax/minimax-m3.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/minimax/minimax-m4",
+      "providerId": "vercel",
+      "modelId": "minimax/MiniMax-M4",
+      "apiModelId": "minimax/minimax-m4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/moonshotai/kimi-k2.6",
+      "providerId": "vercel",
+      "modelId": "moonshotai/kimi-k2.6",
+      "apiModelId": "moonshotai/kimi-k2.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/moonshotai/kimi-k3",
+      "providerId": "vercel",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "moonshotai/kimi-k3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/moonshotai/kimi-k3-fast",
+      "providerId": "vercel",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "moonshotai/kimi-k3-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1000000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/moonshotai/kimi-k3.1-pro",
+      "providerId": "vercel",
+      "modelId": "moonshotai/kimi-k3.1-pro",
+      "apiModelId": "moonshotai/kimi-k3.1-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/moonshotai/kimi-k3.1-pro-highspeed",
+      "providerId": "vercel",
+      "modelId": "moonshotai/kimi-k3.1-pro-highspeed",
+      "apiModelId": "moonshotai/kimi-k3.1-pro-highspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.2",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.2",
+      "apiModelId": "openai/gpt-5.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.2-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.2",
+      "apiModelId": "openai/gpt-5.2-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.2-pro",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.2-pro",
+      "apiModelId": "openai/gpt-5.2-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.4",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.4",
+      "apiModelId": "openai/gpt-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.4-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.4",
+      "apiModelId": "openai/gpt-5.4-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.4-mini",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.4-mini",
+      "apiModelId": "openai/gpt-5.4-mini",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.4-mini-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.4-mini",
+      "apiModelId": "openai/gpt-5.4-mini-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": 272000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.4-pro",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.4-pro",
+      "apiModelId": "openai/gpt-5.4-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unsupported",
+          "jsonSchema": "unsupported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.5",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.5",
+      "apiModelId": "openai/gpt-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": 872000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.5-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.5",
+      "apiModelId": "openai/gpt-5.5-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": 872000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.5-pro",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.5-pro",
+      "apiModelId": "openai/gpt-5.5-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": 872000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.6-luna",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.6-luna",
+      "apiModelId": "openai/gpt-5.6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.6-luna-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.6-luna",
+      "apiModelId": "openai/gpt-5.6-luna-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.6-sol",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.6-sol",
+      "apiModelId": "openai/gpt-5.6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.6-sol-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.6-sol",
+      "apiModelId": "openai/gpt-5.6-sol-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.6-terra",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.6-terra",
+      "apiModelId": "openai/gpt-5.6-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-5.6-terra-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-5.6-terra",
+      "apiModelId": "openai/gpt-5.6-terra-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6-astra",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6-astra",
+      "apiModelId": "openai/gpt-6-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6-luna",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6-luna",
+      "apiModelId": "openai/gpt-6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6-luna-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6-luna",
+      "apiModelId": "openai/gpt-6-luna-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6-sol",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6-sol",
+      "apiModelId": "openai/gpt-6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6-sol-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6-sol",
+      "apiModelId": "openai/gpt-6-sol-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.1-sol",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.1-sol",
+      "apiModelId": "openai/gpt-6.1-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.1-sol-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.1-sol",
+      "apiModelId": "openai/gpt-6.1-sol-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.1-terra",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.1-terra",
+      "apiModelId": "openai/gpt-6.1-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.1-terra-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.1-terra",
+      "apiModelId": "openai/gpt-6.1-terra-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.2-astra",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.2-astra",
+      "apiModelId": "openai/gpt-6.2-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.2-astra-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.2-astra",
+      "apiModelId": "openai/gpt-6.2-astra-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.2-sol",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.2-sol",
+      "apiModelId": "openai/gpt-6.2-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.2-sol-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.2-sol",
+      "apiModelId": "openai/gpt-6.2-sol-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.3-astra",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.3-astra",
+      "apiModelId": "openai/gpt-6.3-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/openai/gpt-6.3-astra-fast",
+      "providerId": "vercel",
+      "modelId": "openai/gpt-6.3-astra",
+      "apiModelId": "openai/gpt-6.3-astra-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/spacexai/grok-4.20-non-reasoning",
+      "providerId": "vercel",
+      "modelId": "xai/grok-4.20-0309-non-reasoning",
+      "apiModelId": "spacexai/grok-4.20-non-reasoning",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 2000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/spacexai/grok-4.20-reasoning",
+      "providerId": "vercel",
+      "modelId": "xai/grok-4.20-0309-reasoning",
+      "apiModelId": "spacexai/grok-4.20-reasoning",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 2000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/spacexai/grok-4.3",
+      "providerId": "vercel",
+      "modelId": "xai/grok-4.3",
+      "apiModelId": "spacexai/grok-4.3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/spacexai/grok-4.5",
+      "providerId": "vercel",
+      "modelId": "xai/grok-4.5",
+      "apiModelId": "spacexai/grok-4.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/spacexai/grok-4.6",
+      "providerId": "vercel",
+      "modelId": "xai/grok-4.6",
+      "apiModelId": "spacexai/grok-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/spacexai/grok-4.7",
+      "providerId": "vercel",
+      "modelId": "xai/grok-4.7",
+      "apiModelId": "spacexai/grok-4.7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/xiaomi/mimo-v2.6-flash",
+      "providerId": "vercel",
+      "modelId": "xiaomi/mimo-v2.6-flash",
+      "apiModelId": "xiaomi/mimo-v2.6-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/xiaomi/mimo-v2.6-pro",
+      "providerId": "vercel",
+      "modelId": "xiaomi/mimo-v2.6-pro",
+      "apiModelId": "xiaomi/mimo-v2.6-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/xiaomi/mimo-v2.6-pro-ultraspeed",
+      "providerId": "vercel",
+      "modelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "apiModelId": "xiaomi/mimo-v2.6-pro-ultraspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-4.5",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-4.5",
+      "apiModelId": "zai/glm-4.5",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 128000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 96000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-4.5-air",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-4.5-air",
+      "apiModelId": "zai/glm-4.5-air",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 128000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 96000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-4.5v",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-4.5v",
+      "apiModelId": "zai/glm-4.5v",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 66000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 16000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-4.6",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-4.6",
+      "apiModelId": "zai/glm-4.6",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 96000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-4.7",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-4.7",
+      "apiModelId": "zai/glm-4.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 120000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-4.7-flash",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-4.7-flash",
+      "apiModelId": "zai/glm-4.7-flash",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-4.7-flashx",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-4.7-flashx",
+      "apiModelId": "zai/glm-4.7-flashx",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5",
+      "apiModelId": "zai/glm-5",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131100
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5-turbo",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5-turbo",
+      "apiModelId": "zai/glm-5-turbo",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5.1",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5.1",
+      "apiModelId": "zai/glm-5.1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5.2",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "zai/glm-5.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5.2-fast",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "zai/glm-5.2-fast",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5.3",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "zai/glm-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5.3-fast",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "zai/glm-5.3-fast",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5.3-flash",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "zai/glm-5.3-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5.3-flashx",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5.3-flashx",
+      "apiModelId": "zai/glm-5.3-flashx",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5.3-flashx-legal",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5.3-flashx-legal",
+      "apiModelId": "zai/glm-5.3-flashx-legal",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5.4",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5.4",
+      "apiModelId": "zai/glm-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "vercel/zai/glm-5v-turbo",
+      "providerId": "vercel",
+      "modelId": "zhipuai/glm-5v-turbo",
+      "apiModelId": "zai/glm-5v-turbo",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
       "id": "volcengine-agent-plan/deepseek-v4-flash",
       "providerId": "volcengine-agent-plan",
       "modelId": "deepseek/deepseek-v4-flash-0731",
@@ -41119,6 +67831,3465 @@ const raw: unknown = {
         "contextWindow": 202752,
         "maxInputTokens": null,
         "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/anthropic/claude-fable-5",
+      "providerId": "zenmux",
+      "modelId": "anthropic/claude-fable-5",
+      "apiModelId": "anthropic/claude-fable-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/anthropic/claude-fable-5.1",
+      "providerId": "zenmux",
+      "modelId": "anthropic/claude-fable-5-1",
+      "apiModelId": "anthropic/claude-fable-5.1",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/anthropic/claude-haiku-4.5",
+      "providerId": "zenmux",
+      "modelId": "anthropic/claude-haiku-4-5",
+      "apiModelId": "anthropic/claude-haiku-4.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/anthropic/claude-opus-4.6",
+      "providerId": "zenmux",
+      "modelId": "anthropic/claude-opus-4-6",
+      "apiModelId": "anthropic/claude-opus-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/anthropic/claude-opus-4.7",
+      "providerId": "zenmux",
+      "modelId": "anthropic/claude-opus-4-7",
+      "apiModelId": "anthropic/claude-opus-4.7",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/anthropic/claude-opus-4.8",
+      "providerId": "zenmux",
+      "modelId": "anthropic/claude-opus-4-8",
+      "apiModelId": "anthropic/claude-opus-4.8",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/anthropic/claude-opus-5.5",
+      "providerId": "zenmux",
+      "modelId": "anthropic/claude-opus-5-5",
+      "apiModelId": "anthropic/claude-opus-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/anthropic/claude-sonnet-4.6",
+      "providerId": "zenmux",
+      "modelId": "anthropic/claude-sonnet-4-6",
+      "apiModelId": "anthropic/claude-sonnet-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/anthropic/claude-sonnet-5",
+      "providerId": "zenmux",
+      "modelId": "anthropic/claude-sonnet-5",
+      "apiModelId": "anthropic/claude-sonnet-5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/bytedance/doubao-seed-2.0-lite",
+      "providerId": "zenmux",
+      "modelId": "bytedance-seed/seed-2.0-lite",
+      "apiModelId": "bytedance/doubao-seed-2.0-lite",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/bytedance/doubao-seed-2.0-mini",
+      "providerId": "zenmux",
+      "modelId": "bytedance-seed/seed-2.0-mini",
+      "apiModelId": "bytedance/doubao-seed-2.0-mini",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "minimal",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": 229376,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/deepseek/deepseek-v3.2",
+      "providerId": "zenmux",
+      "modelId": "deepseek/deepseek-v3.2",
+      "apiModelId": "deepseek/deepseek-v3.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 128000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 8000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/deepseek/deepseek-v4-pro",
+      "providerId": "zenmux",
+      "modelId": "deepseek/deepseek-v4-pro",
+      "apiModelId": "deepseek/deepseek-v4-pro",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/deepseek/deepseek-v4.1-flash",
+      "providerId": "zenmux",
+      "modelId": "deepseek/deepseek-v4.1-flash",
+      "apiModelId": "deepseek/deepseek-v4.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 384000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/google/gemini-2.5-flash-lite",
+      "providerId": "zenmux",
+      "modelId": "google/gemini-2.5-flash-lite",
+      "apiModelId": "google/gemini-2.5-flash-lite",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65535
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/google/gemini-3-flash-preview",
+      "providerId": "zenmux",
+      "modelId": "google/gemini-3-flash-preview",
+      "apiModelId": "google/gemini-3-flash-preview",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65535
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/google/gemini-3.1-pro-preview",
+      "providerId": "zenmux",
+      "modelId": "google/gemini-3.1-pro-preview",
+      "apiModelId": "google/gemini-3.1-pro-preview",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 65535
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/minimax/minimax-m2.1",
+      "providerId": "zenmux",
+      "modelId": "minimax/MiniMax-M2.1",
+      "apiModelId": "minimax/minimax-m2.1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/minimax/minimax-m2.7",
+      "providerId": "zenmux",
+      "modelId": "minimax/MiniMax-M2.7",
+      "apiModelId": "minimax/minimax-m2.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 204800,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131070
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/minimax/minimax-m3",
+      "providerId": "zenmux",
+      "modelId": "minimax/MiniMax-M3",
+      "apiModelId": "minimax/minimax-m3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/minimax/minimax-m3.1-flash",
+      "providerId": "zenmux",
+      "modelId": "minimax/MiniMax-M3.1-Flash",
+      "apiModelId": "minimax/minimax-m3.1-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 524288
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/moonshotai/kimi-k2.6",
+      "providerId": "zenmux",
+      "modelId": "moonshotai/kimi-k2.6",
+      "apiModelId": "moonshotai/kimi-k2.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262140,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262140
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/moonshotai/kimi-k2.7-code",
+      "providerId": "zenmux",
+      "modelId": "moonshotai/kimi-k2.7-code",
+      "apiModelId": "moonshotai/kimi-k2.7-code",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/moonshotai/kimi-k2.7-code-highspeed",
+      "providerId": "zenmux",
+      "modelId": "moonshotai/kimi-k2.7-code-highspeed",
+      "apiModelId": "moonshotai/kimi-k2.7-code-highspeed",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 262144,
+        "maxInputTokens": null,
+        "maxOutputTokens": 262144
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/moonshotai/kimi-k3",
+      "providerId": "zenmux",
+      "modelId": "moonshotai/kimi-k3",
+      "apiModelId": "moonshotai/kimi-k3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1048576
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.2",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.2",
+      "apiModelId": "openai/gpt-5.2",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.2-pro",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.2-pro",
+      "apiModelId": "openai/gpt-5.2-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.4",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.4",
+      "apiModelId": "openai/gpt-5.4",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.4-mini",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.4-mini",
+      "apiModelId": "openai/gpt-5.4-mini",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 400000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.4-pro",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.4-pro",
+      "apiModelId": "openai/gpt-5.4-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.5",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.5",
+      "apiModelId": "openai/gpt-5.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.5-pro",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.5-pro",
+      "apiModelId": "openai/gpt-5.5-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.6-luna",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.6-luna",
+      "apiModelId": "openai/gpt-5.6-luna",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.6-sol",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.6-sol",
+      "apiModelId": "openai/gpt-5.6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-5.6-terra",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-5.6-terra",
+      "apiModelId": "openai/gpt-5.6-terra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-6-astra",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-6-astra",
+      "apiModelId": "openai/gpt-6-astra",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "unsupported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/openai/gpt-6-sol",
+      "providerId": "zenmux",
+      "modelId": "openai/gpt-6-sol",
+      "apiModelId": "openai/gpt-6-sol",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1050000,
+        "maxInputTokens": 922000,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/qwen/qwen3.6-plus",
+      "providerId": "zenmux",
+      "modelId": "alibaba/qwen3.6-plus",
+      "apiModelId": "qwen/qwen3.6-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/qwen/qwen3.7-max",
+      "providerId": "zenmux",
+      "modelId": "alibaba/qwen3.7-max",
+      "apiModelId": "qwen/qwen3.7-max",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 64000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/qwen/qwen3.7-plus",
+      "providerId": "zenmux",
+      "modelId": "alibaba/qwen3.7-plus",
+      "apiModelId": "qwen/qwen3.7-plus",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/x-ai/grok-4.2-fast",
+      "providerId": "zenmux",
+      "modelId": "xai/grok-4.20-0309-reasoning",
+      "apiModelId": "x-ai/grok-4.2-fast",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 2000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/x-ai/grok-4.2-fast-non-reasoning",
+      "providerId": "zenmux",
+      "modelId": "xai/grok-4.20-0309-non-reasoning",
+      "apiModelId": "x-ai/grok-4.2-fast-non-reasoning",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "unsupported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 2000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 30000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/x-ai/grok-4.3",
+      "providerId": "zenmux",
+      "modelId": "xai/grok-4.3",
+      "apiModelId": "x-ai/grok-4.3",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "none",
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 1000000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/x-ai/grok-4.5",
+      "providerId": "zenmux",
+      "modelId": "xai/grok-4.5",
+      "apiModelId": "x-ai/grok-4.5",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/x-ai/grok-4.6",
+      "providerId": "zenmux",
+      "modelId": "xai/grok-4.6",
+      "apiModelId": "x-ai/grok-4.6",
+      "capabilities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 500000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 500000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/xiaomi/mimo-v2.6-pro",
+      "providerId": "zenmux",
+      "modelId": "xiaomi/mimo-v2.6-pro",
+      "apiModelId": "xiaomi/mimo-v2.6-pro",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "audio",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1048576,
+        "maxInputTokens": null,
+        "maxOutputTokens": 131072
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-4.5",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-4.5",
+      "apiModelId": "z-ai/glm-4.5",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 128000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 96000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-4.5-air",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-4.5-air",
+      "apiModelId": "z-ai/glm-4.5-air",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 128000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 96000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-4.6",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-4.6",
+      "apiModelId": "z-ai/glm-4.6",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-4.6v",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-4.6v",
+      "apiModelId": "z-ai/glm-4.6v",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-4.6v-flash",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-4.6v-flash",
+      "apiModelId": "z-ai/glm-4.6v-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-4.6v-flash-free",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-4.6v-flash",
+      "apiModelId": "z-ai/glm-4.6v-flash-free",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-4.7",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-4.7",
+      "apiModelId": "z-ai/glm-4.7",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-4.7-flash-free",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-4.7-flash",
+      "apiModelId": "z-ai/glm-4.7-flash-free",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-4.7-flashx",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-4.7-flashx",
+      "apiModelId": "z-ai/glm-4.7-flashx",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-5",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-5",
+      "apiModelId": "z-ai/glm-5",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 200000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-5-turbo",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-5-turbo",
+      "apiModelId": "z-ai/glm-5-turbo",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-5.1",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-5.1",
+      "apiModelId": "z-ai/glm-5.1",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-5.2",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-5.2",
+      "apiModelId": "z-ai/glm-5.2",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-5.3",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-5.3",
+      "apiModelId": "z-ai/glm-5.3",
+      "capabilities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-5.3-flash",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-5.3-flash",
+      "apiModelId": "z-ai/glm-5.3-flash",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-5.3-flashx",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-5.3-flashx",
+      "apiModelId": "z-ai/glm-5.3-flashx",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "supported",
+          "jsonSchema": "supported"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "efforts": [
+            "low",
+            "high",
+            "max"
+          ],
+          "forms": [
+            "effort"
+          ],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 1000000,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
+      },
+      "lifecycle": "active"
+    },
+    {
+      "id": "zenmux/z-ai/glm-5v-turbo",
+      "providerId": "zenmux",
+      "modelId": "zhipuai/glm-5v-turbo",
+      "apiModelId": "z-ai/glm-5v-turbo",
+      "capabilities": {
+        "input": [
+          "text",
+          "image",
+          "pdf",
+          "video"
+        ],
+        "output": [
+          "text"
+        ],
+        "streaming": "supported",
+        "tools": {
+          "calling": "supported",
+          "parallel": "unknown",
+          "streaming": "unknown",
+          "choice": {
+            "auto": "supported",
+            "required": "unknown",
+            "none": "unknown",
+            "specific": "unknown"
+          }
+        },
+        "structuredOutput": {
+          "jsonMode": "unknown",
+          "jsonSchema": "unknown"
+        },
+        "reasoning": {
+          "supported": "supported",
+          "forms": [],
+          "canDisable": "unknown"
+        },
+        "promptCaching": "unknown",
+        "sampling": {
+          "temperature": "supported"
+        },
+        "hostedTools": {
+          "webSearch": "unknown",
+          "codeExecution": "unknown"
+        }
+      },
+      "limits": {
+        "contextWindow": 202752,
+        "maxInputTokens": null,
+        "maxOutputTokens": 128000
       },
       "lifecycle": "active"
     },

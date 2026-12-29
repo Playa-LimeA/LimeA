@@ -21,6 +21,12 @@ import meta from '../assets/model-vendors/meta-color.svg?url';
 import mistral from '../assets/model-vendors/mistral-color.svg?url';
 import cohere from '../assets/model-vendors/cohere-color.svg?url';
 import yi from '../assets/model-vendors/yi-color.svg?url';
+import openrouter from '../assets/model-vendors/openrouter.svg?url';
+import siliconflow from '../assets/model-vendors/siliconcloud-color.svg?url';
+import aihubmix from '../assets/model-vendors/aihubmix-color.svg?url';
+import ai302 from '../assets/model-vendors/ai302-color.svg?url';
+import vercel from '../assets/model-vendors/vercel.svg?url';
+import zenmux from '../assets/model-vendors/zenmux.svg?url';
 
 const brandIcons: Record<string, BrandIconAsset> = {
   openai: { src: openai, monochrome: true },
@@ -43,6 +49,12 @@ const brandIcons: Record<string, BrandIconAsset> = {
   mistral: { src: mistral },
   cohere: { src: cohere },
   yi: { src: yi },
+  openrouter: { src: openrouter, monochrome: true },
+  siliconflow: { src: siliconflow },
+  aihubmix: { src: aihubmix },
+  '302ai': { src: ai302 },
+  vercel: { src: vercel, monochrome: true },
+  zenmux: { src: zenmux, monochrome: true },
 };
 
 export interface ModelVendorIconProps extends BrandIconAppearance {

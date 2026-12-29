@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import {
+  AGGREGATORS,
   OFFERING_RULES,
   PROVIDER_ENDPOINT_RULES,
   PROVIDER_IDS,
@@ -314,19 +315,31 @@ function betterFact(candidate: ModelFact, current: ModelFact): boolean {
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { refresh: { type: 'boolean' }, 'add-provider': { type: 'string' } },
+    options: {
+      refresh: { type: 'boolean' },
+      'add-provider': { type: 'string' },
+      'add-aggregators': { type: 'boolean' },
+    },
   });
   const add = values['add-provider'];
+  const addAggregators = values['add-aggregators'];
+  if (add && addAggregators) throw new Error('不能同时指定两种增量构建方式');
   if (add !== undefined && !PROVIDER_IDS.includes(add)) throw new Error(`未注册的渠道：${add}`);
-  const previous = add ? (await import('../src/generated/catalog.ts')).CATALOG : undefined;
-  if (previous?.providers.some((p) => p.id === add)) throw new Error(`渠道已存在：${add}`);
+  const selected = add ? [add] : addAggregators ? Object.keys(AGGREGATORS) : PROVIDER_IDS;
+  const previous =
+    add || addAggregators ? (await import('../src/generated/catalog.ts')).CATALOG : undefined;
+  const duplicate = previous?.providers.find((p) => selected.includes(p.id));
+  if (duplicate) throw new Error(`渠道已存在：${duplicate.id}`);
   const { text, fromCache } = await loadUpstream(values.refresh ?? false);
   const upstreamDigest = createHash('sha256').update(text).digest('hex').slice(0, 8);
-  const digest = previous ? `${previous.upstream.digest}+${add}.${upstreamDigest}` : upstreamDigest;
+  const digest = previous
+    ? `${previous.upstream.digest}+${add ?? 'aggregators'}.${upstreamDigest}`
+    : upstreamDigest;
   const upstream = JSON.parse(text) as Record<string, UpstreamProvider>;
 
   const providers: ProviderDefinition[] = [];
   const offerings: ModelOffering[] = [];
+  const gatewayOfferings: ModelOffering[] = [];
   /** 展示名与上游 name 的产品线对不上的渠道，构建结束时提示复核 */
   const nameWarnings: string[] = [];
   /** canonical id -> 该模型在各渠道上的能力，用于挑一个作为模型定义 */
@@ -334,9 +347,11 @@ async function main(): Promise<void> {
   /** canonical id -> 模型级原始字段，用于取 name、family、description 等模型级字段 */
   const modelFacts = new Map<string, ModelFact>();
 
-  for (const providerId of add ? [add] : PROVIDER_IDS) {
+  for (const providerId of selected) {
+    const aggregator = Object.hasOwn(AGGREGATORS, providerId);
     const upstreamProvider = upstream[providerId];
     if (!upstreamProvider) {
+      if (aggregator) throw new Error(`上游缺少聚合渠道：${providerId}`);
       console.warn(`  ! 上游没有 provider ${providerId}，跳过`);
       continue;
     }
@@ -357,6 +372,7 @@ async function main(): Promise<void> {
       id: providerId,
       name: displayName,
       vendor: VENDOR_BY_PROVIDER[providerId]!,
+      ...(aggregator ? { aggregator: true } : {}),
       sdkPackage: upstreamProvider.npm ?? '',
       apiBase: upstreamProvider.api,
       protocolBaseURLs: protocolBaseURLsFor(
@@ -374,6 +390,7 @@ async function main(): Promise<void> {
     for (const [apiModelId, raw] of modelEntries) {
       if (EXCLUDED_OFFERINGS.has(`${providerId}/${apiModelId}`)) continue;
 
+      if (aggregator && !raw.canonical_model_id) continue;
       const canonical =
         typeof raw.canonical_model_id === 'string' && raw.canonical_model_id.length > 0
           ? raw.canonical_model_id
@@ -391,6 +408,8 @@ async function main(): Promise<void> {
         }
       }
 
+      // 仅采纳该平台明确列出的推理档位，不沿用原厂的思考开关。
+      if (aggregator && caps.reasoning.efforts?.length) caps.reasoning.forms = ['effort'];
       normalizeReasoning(caps);
 
       const offering: ModelOffering = {
@@ -403,6 +422,12 @@ async function main(): Promise<void> {
         lifecycle: toLifecycle(raw.status),
       };
 
+      if (aggregator) {
+        if (isAvailable(offering) && caps.input.includes('text') && caps.output.includes('text')) {
+          gatewayOfferings.push(offering);
+        }
+        continue;
+      }
       offerings.push(offering);
 
       const separator = canonical.indexOf('/');
@@ -454,7 +479,8 @@ async function main(): Promise<void> {
 
   if (previous) {
     // 新增独立渠道时，保留已发布的其他渠道与模型，避免一次刷新使已有档案失效。
-    if (!offerings.length) throw new Error(`上游缺少渠道或可用模型：${add}`);
+    if (!offerings.length && !gatewayOfferings.length)
+      throw new Error(`上游缺少渠道或可用模型：${add ?? '聚合平台'}`);
     const existing = new Set(previous.models.map((model) => model.id));
     const conflict = models.find((model) => existing.has(model.id));
     if (conflict) throw new Error(`模型 ${conflict.id} 已存在，请用全量构建复核共享模型`);
@@ -463,6 +489,25 @@ async function main(): Promise<void> {
     offerings.push(...previous.offerings);
   } else {
     appendManualChannels(providers, models, offerings);
+  }
+
+  // 增量和全量都先确定原有可选模型。聚合平台不创建模型，也不能相互提供收录依据。
+  const languageIds = new Set(models.filter((m) => m.kind === 'language').map((m) => m.id));
+  const availableIds = new Set(
+    offerings
+      .filter(
+        (o) =>
+          !Object.hasOwn(AGGREGATORS, o.providerId) && isAvailable(o) && languageIds.has(o.modelId),
+      )
+      .map((o) => o.modelId),
+  );
+  for (const id of selected.filter((id) => Object.hasOwn(AGGREGATORS, id))) {
+    const matches = gatewayOfferings.filter(
+      (o) => o.providerId === id && availableIds.has(o.modelId),
+    );
+    if (!matches.some((o) => o.lifecycle === 'active'))
+      throw new Error(`聚合渠道没有可默认选用的语言模型：${id}`);
+    offerings.push(...matches);
   }
 
   const providerOrder = [...PROVIDER_IDS, ...MANUAL_PROVIDERS.map((p) => p.id)];
@@ -482,6 +527,10 @@ async function main(): Promise<void> {
 
   writeGenerated(snapshot);
   report(snapshot, fromCache, digest, nameWarnings);
+}
+
+function isAvailable(offering: ModelOffering): boolean {
+  return offering.lifecycle === 'active' || offering.lifecycle === 'preview';
 }
 
 function appendManualChannels(

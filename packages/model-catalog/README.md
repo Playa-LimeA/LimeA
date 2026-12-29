@@ -9,9 +9,10 @@
 | 项       | 值                                                                                                                |
 | -------- | ----------------------------------------------------------------------------------------------------------------- |
 | 厂商     | openai、anthropic、glm、kimi、deepseek、豆包 Seed（字节跳动）、阿里、小米、minimax、Gemini、xAI、Meta（共 12 家） |
-| 渠道     | 31 个（16 个按量付费渠道 + 14 个套餐渠道 + 1 个手工维护的 Agent Plan 渠道）                                       |
+| 聚合平台 | OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway、ZenMux（共 6 家）                                      |
+| 渠道     | 38 个（16 个按量付费渠道 + 14 个套餐渠道 + 1 个手工维护的 Agent Plan 渠道 + 7 个聚合渠道）                        |
 | 模型     | 257 个                                                                                                            |
-| Offering | 478 条（同一模型在不同渠道上的可调用记录，含已弃用条目）                                                          |
+| Offering | 1011 条（同一模型在不同渠道上的可调用记录，含已弃用条目）                                                         |
 
 字段含义、四层解析、协议地址与审计清单等实现细节见 [AGENT.md](./AGENT.md)；下方是按渠道整理的模型清单，维护源为 [`docs/模型清单.md`](./docs/模型清单.md)。
 
@@ -531,7 +532,23 @@
 
 ---
 
-本表列出 327 条语言模型记录（按渠道计），应用实际可选项以生成的目录快照为准。
+以上明细列出 327 条语言模型记录（按渠道计），应用实际可选项以生成的目录快照为准。
+
+## 聚合平台
+
+聚合平台沿用上面各厂商的模型定义。只收录已匹配现有可选语言模型、支持文字输入输出的渠道记录。请求保留平台指定的模型 ID，包括路径、大小写和 `:free` 等后缀。模型能力和上下文长度取该平台自己的记录。
+
+| 平台与官方文档                                                          | 渠道标识       | 可选记录 | 预设协议                  |
+| ----------------------------------------------------------------------- | -------------- | -------: | ------------------------- |
+| [OpenRouter](https://openrouter.ai/docs/quickstart)                     | openrouter     |      126 | Chat、Messages、Responses |
+| [硅基流动中国站](https://docs.siliconflow.cn/docs/userguide/quickstart) | siliconflow-cn |       16 | Chat、Messages            |
+| [硅基流动国际站](https://docs.siliconflow.com/en/userguide/quickstart)  | siliconflow    |       21 | Chat、Messages            |
+| [AIHubMix](https://docs.aihubmix.com/en/api/Model-Mapping-Fallback)     | aihubmix       |       97 | Chat、Messages、Responses |
+| [302.AI](https://doc.302.ai/3704971m0)                                  | 302ai          |       84 | Chat、Messages、Responses |
+| [Vercel AI Gateway](https://vercel.com/docs/ai-gateway/sdks-and-apis)   | vercel         |      126 | Chat、Messages、Responses |
+| [ZenMux](https://zenmux.ai/docs/guide/quickstart.html)                  | zenmux         |       63 | Chat、Messages、Responses |
+
+以上 533 条记录按渠道计数。每个协议的实际可用模型取决于平台与账号权限。
 
 ---
 

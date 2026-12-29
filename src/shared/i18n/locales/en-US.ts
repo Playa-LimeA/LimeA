@@ -3454,6 +3454,7 @@ export const enUS = {
     noServicesDescription:
       'Use “Add model provider” above to choose a vendor and plan and configure a connection.',
     chooseVendor: 'Choose a vendor',
+    modelAggregators: 'Model aggregators',
     chooseChannel: 'Choose a plan or endpoint',
     channelCount: '{{count}} plans or endpoints',
     existingProfiles: '{{count}} existing profiles',

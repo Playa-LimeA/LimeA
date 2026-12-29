@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ModelServiceProfile, ModelServiceVendor } from '../../../../shared/contracts/chat';
 import { Button } from '../../components/ui/button';
@@ -13,23 +14,47 @@ interface ModelServicePickerProps {
 }
 
 /** 只有一个渠道的厂商直接进入编辑；多渠道厂商在下方展开套餐与接口。 */
-export function ModelServicePicker({
+export function ModelServicePicker(props: ModelServicePickerProps) {
+  const { t } = useTranslation('shell');
+  const manualVendors = props.vendors.filter((vendor) => vendor.source !== 'plugin');
+  return (
+    <div className="settings-service-picker">
+      <VendorGroup
+        {...props}
+        title={t('settings.chooseVendor')}
+        vendors={manualVendors.filter((v) => !v.aggregator)}
+      />
+      <VendorGroup
+        {...props}
+        title={t('settings.modelAggregators')}
+        vendors={manualVendors.filter((v) => v.aggregator)}
+      />
+    </div>
+  );
+}
+
+function VendorGroup({
+  title,
   vendors,
   profiles,
   vendorId,
   onVendorChange,
   onChannelChoose,
-}: ModelServicePickerProps) {
+}: ModelServicePickerProps & { title: string }) {
   const { t } = useTranslation('shell');
-  const manualVendors = vendors.filter((vendor) => vendor.source !== 'plugin');
-  const selectedVendor = manualVendors.find((vendor) => vendor.vendorId === vendorId);
+  const selectedVendor = vendors.find((vendor) => vendor.vendorId === vendorId);
+  const picker = useRef<HTMLElement>(null);
+  useEffect(() => {
+    picker.current?.scrollIntoView({ block: 'nearest' });
+  }, [selectedVendor?.vendorId]);
+  if (!vendors.length) return null;
   const profileCount = (providerId: string) =>
     profiles.filter((profile) => profile.providerId === providerId).length;
   return (
-    <div className="settings-service-picker">
-      <h2>{t('settings.chooseVendor')}</h2>
-      <div aria-label={t('settings.chooseVendor')} className="settings-vendor-grid" role="group">
-        {manualVendors.map((vendor) => {
+    <section className="settings-vendor-group">
+      <h2>{title}</h2>
+      <div aria-label={title} className="settings-vendor-grid" role="group">
+        {vendors.map((vendor) => {
           const single = vendor.channels.length === 1 ? vendor.channels[0] : undefined;
           return (
             <Button
@@ -46,6 +71,9 @@ export function ModelServicePicker({
               <ModelVendorIcon vendorId={vendor.vendorId} size="var(--ui-icon-brand)" />
               <span className="settings-channel-card-copy">
                 <span>{vendor.name}</span>
+                {single && vendor.aggregator && (
+                  <small>{t('settings.availableModels', { count: single.models.length })}</small>
+                )}
                 {!single && (
                   <small>{t('settings.channelCount', { count: vendor.channels.length })}</small>
                 )}
@@ -58,7 +86,7 @@ export function ModelServicePicker({
         })}
       </div>
       {selectedVendor && selectedVendor.channels.length > 1 && (
-        <section className="settings-channel-picker">
+        <section className="settings-channel-picker" ref={picker}>
           <h2>{t('settings.chooseChannel')}</h2>
           <p>{t('settings.channelsDescription')}</p>
           <div
@@ -100,6 +128,6 @@ export function ModelServicePicker({
           </div>
         </section>
       )}
-    </div>
+    </section>
   );
 }

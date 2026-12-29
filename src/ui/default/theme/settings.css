@@ -496,6 +496,9 @@
   margin-left: auto;
   color: var(--subtle-foreground);
 }
+.settings-vendor-group + .settings-vendor-group {
+  margin-top: var(--ui-space-6);
+}
 .settings-channel-picker {
   margin-top: var(--ui-space-8);
   padding-top: var(--ui-space-6);

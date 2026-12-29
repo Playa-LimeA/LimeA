@@ -28,6 +28,7 @@ const vendorNames: Readonly<Record<string, string>> = {
   google: 'Google Gemini',
   xai: 'xAI',
   meta: 'Meta',
+  siliconflow: '硅基流动',
 };
 
 /** 按厂商聚合全部目录渠道；保留未接通渠道，让设置页如实展示可选服务。 */
@@ -38,6 +39,7 @@ export function listModelServices(): ModelServiceVendor[] {
     if (!vendor) {
       vendor = {
         vendorId: provider.vendor,
+        ...(provider.aggregator ? { aggregator: true } : {}),
         name: vendorNames[provider.vendor] ?? provider.name,
         channels: [],
       };

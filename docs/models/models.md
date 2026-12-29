@@ -2,11 +2,11 @@
 
 模型目录在本仓库的 `packages/model-catalog` 内维护，包名仍为 `@limea/model-catalog`。应用通过包名引用公开入口；规则、生成脚本、快照校验和目录测试都随包提交，不再跨仓库同步，也不复制第二份源码。
 
-当前快照 `2026-12-29+824c0e55+meta.29d93638` 以原目录为基础，只新增 Meta。共 31 个渠道、257 个模型、478 条渠道调用记录。过滤非语言模型及已弃用、已退役的记录后，可选项为 340 条。各渠道的协议根地址仍表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径。`pnpm build:model-catalog` 把 `packages/model-catalog/src` 编译到该包的 `dist`，`dev`、`typecheck`、`build` 会先执行这一步；运行时不读取源码目录，也不在启动阶段刷新 models.dev（模型元数据来源）。
+当前快照 `2026-12-29+824c0e55+meta.29d93638+aggregators.29d93638` 包含 38 个渠道、257 个模型、1011 条渠道调用记录。过滤非语言模型及已弃用、已退役的记录后，可选项为 873 条。各渠道的协议根地址仍表示原样交给对应 AI SDK 适配器的 baseURL，不自行追加协议路径。`pnpm build:model-catalog` 把 `packages/model-catalog/src` 编译到该包的 `dist`，`dev`、`typecheck`、`build` 会先执行这一步；运行时不读取源码目录，也不在启动阶段刷新 models.dev（模型元数据来源）。
 
 上游数据变化时在该包内重新生成：`pnpm --filter @limea/model-catalog refresh:catalog` 更新快照，`validate` 校验，再随应用一起复查。被移除的旧档案项保留其参数和凭据，仍可读取、移除或替换；不会自动选用其他模型，目录已不存在的调用不能发送。
 
-`src/integrations/models/index.ts` 提供目录查询和模型工厂入口。工厂统一接通 Chat Completions（聊天补全协议）、Anthropic Messages（Anthropic 消息协议）和 Responses（响应协议）。新建模型档案的默认协议：Anthropic 官方渠道用 Anthropic Messages，其余渠道优先 Responses；目录没有 Responses 地址的渠道（如 Google、部分阿里与火山套餐）回落 Chat Completions。已有档案保留保存的协议，不随默认值切换。按档案保存的协议选择适配器，不以厂商编号或目录默认 SDK 包名设置调用白名单；标准兼容的渠道共用协议适配器。
+`src/integrations/models/index.ts` 提供目录查询和模型工厂入口。工厂统一接通 Chat Completions（聊天补全协议）、Anthropic Messages（Anthropic 消息协议）和 Responses（响应协议）。新建档案时，聚合平台默认用 Chat Completions，Anthropic 官方渠道用 Anthropic Messages，其余渠道优先 Responses。目录没有 Responses 地址的渠道（如 Google、部分阿里与火山套餐）回落 Chat Completions。已有档案保留保存的协议，不随默认值切换。按档案保存的协议选择适配器，不以厂商编号或目录默认 SDK 包名设置调用白名单；标准兼容的渠道共用协议适配器。
 
 请求编码与响应解析复用 AI SDK（模型调用开发工具包）的供应商适配包，配置校验使用 Zod（运行时数据校验库）。Chat Completions 使用 [`@ai-sdk/openai-compatible`](https://ai-sdk.dev/providers/openai-compatible-providers)，Anthropic Messages 使用 [`@ai-sdk/anthropic`](https://ai-sdk.dev/providers/ai-sdk-providers/anthropic)，Responses 使用 [`@ai-sdk/openai` 的 `.responses()`](https://ai-sdk.dev/providers/ai-sdk-providers/openai)。这些是 AI SDK 项目的适配包；OpenAI 的 `openai` 和 Anthropic 的 `@anthropic-ai/sdk` 保留为未来原生能力选项，当前未安装。
 
@@ -114,7 +114,9 @@ MiniMax 与 DeepSeek 的 Responses 接口通过 `response.reasoning_text.delta` 
 
 在“设置 → 模型设置 → 添加模型服务商”选择 Meta，填入 [Meta Model API](https://dev.meta.ai/docs/quickstart) 密钥即可保存档案。按目录中最新正式模型的规则，默认选用 Muse Ember 1.1 和 Responses 协议。可在“添加模型”里选择 [Muse Wonder、Spark 或 Ember](https://dev.meta.ai/docs/models) 的其他版本，实际访问权限取决于 Meta 账号。
 
-厂商、渠道名称及可选模型来自固定版本的模型目录，当前包含 12 个厂商、31 个渠道，包括普通接口、地区入口和套餐。同一厂商的不同渠道分别配置，也可以保存同一渠道的多套连接。`sdkPackage` 只提示新档案的默认协议，`runnableProtocols` 表示应用已安装的三个适配器，不宣称每个渠道都提供三个端点。档案存在有效模型与所选协议地址时允许选用；地址来自目录或用户明确配置，实际连通仍由模型请求验证。
+同一页的「聚合平台」分组提供 OpenRouter、硅基流动、AIHubMix、302.AI、Vercel AI Gateway 和 ZenMux。选择硅基流动后按密钥所属站点进入中国站或国际站。选择平台后可在「添加模型」中搜索模型名或平台模型 ID。各平台的可选模型数及协议预设见[聚合平台清单](../../packages/model-catalog/docs/模型清单.md#聚合平台)。
+
+厂商、渠道名称及可选模型来自固定版本的模型目录，当前包含 12 个厂商和 6 个聚合平台，共 38 个渠道。同一厂商的不同渠道分别配置，也可以保存同一渠道的多套连接。`sdkPackage` 记录上游 SDK 包名，`runnableProtocols` 表示应用已安装的三个适配器，不宣称每个渠道都提供三个端点。档案存在有效模型与所选协议地址时允许选用；地址来自目录或用户明确配置，实际连通仍由模型请求验证。
 
 可选模型按目录的 `releasedAt`（模型发布日期）从新到旧稳定排序，缺失或无效日期排到末尾，同一日期保留目录原顺序。添加模型弹窗、档案内模型清单与聊天模型选择使用统一目录顺序；展示排序不修改已有默认模型、参数或持久化清单顺序。
 
@@ -175,6 +177,8 @@ pnpm test:model-settings
 ## 维护与升级
 
 新增独立渠道时，可以在登记厂商规则后执行 `pnpm --filter @limea/model-catalog run build:catalog --add-provider=<渠道标识>`。此模式保留原快照数据，在摘要后记录新增渠道及上游摘要。已有渠道和共用模型标识需要全量构建后复核。
+
+从未含聚合平台的快照一次性追加整组时，用 `pnpm --filter @limea/model-catalog run build:catalog --add-aggregators`。构建按 `canonical_model_id` 匹配已有可用语言模型，聚合渠道只新增调用记录。重复添加、缺少上游平台或某个平台没有可用的正式模型都会在写入前报错。
 
 模型或渠道事实错误、人工实测结论和上游数据变化，在 `packages/model-catalog/data` 中修改，重新生成、校验并提交到本仓库。检查模型标识、端点、上限和有效能力，再运行上述模型测试与应用完整检查。普通安装、编译和启动使用提交在仓库内的快照，不拉取上游最新目录。
 

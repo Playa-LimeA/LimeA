@@ -76,6 +76,17 @@ export const BASE: CapabilityPatch = {
 // 渠道与厂商的对应关系
 // ---------------------------------------------------------------------------
 
+/** 聚合渠道只给现有语言模型增加调用方式，不参与主模型定义的选取。 */
+export const AGGREGATORS = {
+  openrouter: 'openrouter',
+  'siliconflow-cn': 'siliconflow',
+  siliconflow: 'siliconflow',
+  aihubmix: 'aihubmix',
+  '302ai': '302ai',
+  vercel: 'vercel',
+  zenmux: 'zenmux',
+};
+
 /** providerId -> 用户视角的厂商标识 */
 export const VENDOR_BY_PROVIDER: Record<string, string> = {
   openai: 'openai',
@@ -111,6 +122,7 @@ export const VENDOR_BY_PROVIDER: Record<string, string> = {
   'zhipuai-coding-plan': 'glm',
   'kimi-code-plan-cn': 'kimi',
   'kimi-code-plan-global': 'kimi',
+  ...AGGREGATORS,
 };
 
 /** 需要抓取的 provider 白名单，包含按量付费渠道和上游维护的套餐渠道。 */
@@ -148,6 +160,13 @@ export const PROVIDER_NAMES: Record<string, string> = {
   'zhipuai-coding-plan': '智谱 Coding Plan',
   'kimi-code-plan-cn': 'Kimi Code Plan（中国站）',
   'kimi-code-plan-global': 'Kimi Code Plan（国际站）',
+  openrouter: 'OpenRouter',
+  'siliconflow-cn': '硅基流动（中国站）',
+  siliconflow: '硅基流动（国际站）',
+  aihubmix: 'AIHubMix',
+  '302ai': '302.AI',
+  vercel: 'Vercel AI Gateway',
+  zenmux: 'ZenMux',
 };
 
 /**

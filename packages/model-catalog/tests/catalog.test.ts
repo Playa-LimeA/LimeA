@@ -6,6 +6,7 @@ import {
   MODEL_KINDS,
   findOfferings,
   listModels,
+  listOfferings,
   listProviders,
   readCapability,
   resolveModel,
@@ -36,6 +37,45 @@ test('快照非空，且每个模型都带合法的 kind 与全部能力路径',
       assert.ok(['supported', 'unsupported', 'unknown'].includes(value));
     }
   }
+});
+
+test('聚合平台仅给已有可用语言模型增加渠道，保留平台自己的请求 ID 和能力', () => {
+  const platforms = listProviders().filter((p) => p.aggregator);
+  const ids = new Set(platforms.map((p) => p.id));
+  assert.deepEqual(
+    [...ids],
+    ['openrouter', 'siliconflow-cn', 'siliconflow', 'aihubmix', '302ai', 'vercel', 'zenmux'],
+  );
+  const languages = new Set(
+    listModels()
+      .filter((m) => m.kind === 'language')
+      .map((m) => m.id),
+  );
+  const existing = new Set(
+    listOfferings()
+      .filter(
+        (o) =>
+          !ids.has(o.providerId) &&
+          ['active', 'preview'].includes(o.lifecycle) &&
+          languages.has(o.modelId),
+      )
+      .map((o) => o.modelId),
+  );
+  for (const provider of platforms) {
+    assert.ok(provider.protocolBaseURLs?.['chat-completions']);
+    const records = findOfferings({ providerId: provider.id });
+    assert.ok(records.some((o) => o.lifecycle === 'active'));
+    for (const record of records) {
+      assert.ok(existing.has(record.modelId), record.id);
+      assert.equal(record.id, `${provider.id}/${record.apiModelId}`);
+      assert.ok(['active', 'preview'].includes(record.lifecycle));
+      assert.ok(record.capabilities.output.includes('text'));
+      assert.equal(record.capabilities.hostedTools.webSearch, 'unknown');
+    }
+  }
+  const kimi = listOfferings().find((o) => o.id === 'siliconflow-cn/Pro/moonshotai/Kimi-K2.6');
+  assert.equal(kimi?.modelId, 'moonshotai/kimi-k2.6');
+  assert.equal(kimi.apiModelId, 'Pro/moonshotai/Kimi-K2.6');
 });
 
 test('Meta 官方入口提供 Muse 系列和三种协议，推理可调且不能关闭', () => {
