@@ -1910,6 +1910,7 @@ export function registerDesktopIpc(
     async (event, input: StartChatRunInput, gesture?: unknown) => {
       const mainWindow = assertMainFrame(event);
       const directUserSend = gesture === true && mainWindow.isVisible() && mainWindow.isFocused();
+      const computerEpoch = computer.sendEpoch();
       const attachmentOwnerKey = input?.attachmentIds?.length
         ? attachmentIpc.ownerKey(event)
         : undefined;
@@ -1969,7 +1970,7 @@ export function registerDesktopIpc(
           modelSettings.getConnection(),
           userProfile.get(),
         ]);
-        computer.arm(input, directUserSend, connection);
+        computer.arm(input, directUserSend, connection, computerEpoch);
         return {
           ok: true,
           value: await backend.request<StartChatRunResult>({

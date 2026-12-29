@@ -4,7 +4,7 @@ import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import type { ModelDriver } from '../../harness/ports/model-driver.ts';
 
 const guidance =
-  '当用户要求用电脑、操作桌面应用或游戏时，先单独调用 ComputerControl，action 为 request。由 LimeA 向用户申请本轮授权，批准后继续本轮。不可用命令、脚本、查找源码、运行原生程序等手段代替电脑控制。被拒绝后停止。';
+  '当用户要求用电脑、操作桌面应用或游戏时，先单独调用 ComputerControl，action 为 request。LimeA 按用户的电脑控制设置处理本轮授权。取得授权后直接继续本轮，不要再次询问。不可用命令、脚本、查找源码、运行原生程序等手段代替电脑控制。被拒绝后停止。';
 export function declinesDesktop(content: string) {
   return /(?:不要|不用|无需|禁止|不许|别|不可|不能|不准).{0,12}(?:电脑控制|控制电脑|computer[ _-]?use)|(?:do not|don't|never) (?:use )?computer[ _-]?use/i.test(
     content,

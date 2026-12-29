@@ -233,18 +233,47 @@ export const shortcuts = [
 ] as const;
 export type ComputerPreferences = {
   enabled: boolean;
+  confirmBeforeControl: boolean;
+  allowWindowSelection: boolean;
   shortcut: (typeof shortcuts)[number];
   screenshots: boolean;
   actions: boolean;
 };
+export function canSelectComputerWindow(prefs: ComputerPreferences) {
+  return prefs.confirmBeforeControl && prefs.allowWindowSelection;
+}
+
+// Both the composer and the assistant request use the same start policy.
+// The host checks the actual model and permission again when the run binds.
+export function computerStartMode(prefs: ComputerPreferences, full: boolean, vision: boolean) {
+  if (!prefs.confirmBeforeControl) {
+    if (!prefs.enabled)
+      return { kind: 'unavailable', message: '请先在「设置 → 电脑控制」启用电脑控制。' } as const;
+    if (full && vision) return { kind: 'direct' } as const;
+  } else {
+    if (full && vision) return { kind: 'confirm' } as const;
+    if (canSelectComputerWindow(prefs)) return { kind: 'window' } as const;
+  }
+  const reason = full
+    ? '当前模型不支持桌面截图，请换用支持图片的模型'
+    : '整个桌面需要「完全访问」权限';
+  return {
+    kind: 'unavailable',
+    message: reason + '。也可以在「设置 → 电脑控制」开启弹窗确认和窗口选择。',
+  } as const;
+}
+
 export const desktopRequest = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('settings'),
     enabled: z.boolean(),
+    confirmBeforeControl: z.boolean().default(true),
+    allowWindowSelection: z.boolean().default(false),
     shortcut: z.enum(shortcuts),
     screenshots: z.boolean(),
     actions: z.boolean(),
   }),
+  z.strictObject({ kind: z.literal('prepare-desktop'), sessionId: z.string().min(1) }),
   z.strictObject({
     kind: z.literal('select'),
     id: z.string().uuid(),
@@ -281,6 +310,7 @@ export interface ComputerView extends ComputerPreferences {
   hotkey: boolean;
   pending: boolean;
   message: string;
+  notice?: string;
   prompt?: { id: string; sessionId: string; vision: boolean; full: boolean };
   pickerRoute?: string;
   desktopChoice?: { id: string; displays: number; shortcut: ComputerPreferences['shortcut'] };

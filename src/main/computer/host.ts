@@ -1,5 +1,6 @@
 import { app, dialog, globalShortcut, powerMonitor, type BrowserWindow } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
+import { sessionIdForRequest } from '../../application/conversations/request-session-id.ts';
 import { createDesktopController, type DesktopSelection } from './desktop-controller.ts';
 import { desktopCapture } from './desktop-frame.ts';
 import { desktopInput } from './desktop-input.ts';
@@ -15,6 +16,8 @@ import { join } from 'node:path';
 import { release } from 'node:os';
 import {
   desktopRequest,
+  computerStartMode,
+  canSelectComputerWindow,
   shortcuts,
   type ComputerHostRequest,
   type ComputerPreferences,
@@ -62,6 +65,8 @@ export function createComputerHost(options: Options) {
   const dir = join(app.getPath('userData'), 'settings'),
     file = join(dir, 'computer.json');
   let prefs: ComputerPreferences = {
+    confirmBeforeControl: true,
+    allowWindowSelection: false,
     enabled: false,
     actions: false,
     screenshots: false,
@@ -127,7 +132,40 @@ export function createComputerHost(options: Options) {
       !options.parent()?.isMinimized(),
     );
   const writable = () => !!registered && globalShortcut.isRegistered(registered);
-  const gestures = new Map<string, { sessionId?: string; fingerprint: string; expires: number }>();
+  const gestures = new Map<string, { sessionId: string; fingerprint: string; expires: number }>();
+  let epoch = 0;
+  let viewedSession: string | undefined;
+  let preparing: { sessionId: string } | undefined;
+  let notice: { sessionId: string; text: string } | undefined;
+  function invalidateSends() {
+    epoch++;
+    gestures.clear();
+    selected = undefined;
+    offer = undefined;
+    choices.clear();
+    preparing = undefined;
+    notice = undefined;
+  }
+  function desktopSelection(
+    sessionId: string,
+    grant: DesktopSelection['grant'],
+    model: string,
+    layout: string,
+    ticket: string = randomUUID(),
+  ): DesktopSelection {
+    return {
+      desktop: true,
+      layout,
+      grant,
+      fingerprint: model,
+      sessionId,
+      ticket,
+      expires: Date.now() + 300000,
+      visual: true,
+      screenshots: true,
+      actions: true,
+    };
+  }
   let prompt:
     | {
         id: string;
@@ -149,11 +187,8 @@ export function createComputerHost(options: Options) {
   }
   const stop = () => {
     decline();
-    offer = undefined;
-    gestures.clear();
+    invalidateSends();
     controller?.stop(true);
-    selected = undefined;
-    choices.clear();
   };
   function shortcut() {
     if (registered) globalShortcut.unregister(registered);
@@ -184,10 +219,12 @@ export function createComputerHost(options: Options) {
   shortcut();
   function attach(window: BrowserWindow) {
     window.on('hide', () => {
+      invalidateSends();
       decline();
       if (!controller?.task.desktop) controller?.pause('主窗口已隐藏');
     });
     window.on('minimize', () => {
+      invalidateSends();
       decline();
       if (!controller?.task.desktop) controller?.pause('主窗口已最小化');
     });
@@ -247,7 +284,7 @@ export function createComputerHost(options: Options) {
       if (
         !supported ||
         !gesture ||
-        (gesture.sessionId && gesture.sessionId !== req.sessionId) ||
+        gesture.sessionId !== req.sessionId ||
         gesture.expires < Date.now() ||
         prompt ||
         selected ||
@@ -256,19 +293,37 @@ export function createComputerHost(options: Options) {
         options.parent()?.isMinimized()
       )
         throw Error('不是有效的用户请求');
-      const choice = Promise.withResolvers<Choice | undefined>();
-      lastPoll = Date.now();
-      prompt = {
-        id: req.ticket,
-        sessionId: req.sessionId,
-        runId: req.runId,
-        vision: req.vision,
-        full: req.permissionMode === 'full',
-        expires: Date.now() + 120000,
-        choose: choice.resolve,
-      };
-      selection = await choice.promise;
-      if (!selection) throw Error('用户未选择窗口');
+      preparing = undefined;
+      const mode = computerStartMode(prefs, req.permissionMode === 'full', req.vision);
+      if (mode.kind === 'unavailable') {
+        notice = { sessionId: req.sessionId, text: mode.message };
+        throw Error(mode.message);
+      }
+      if (mode.kind === 'direct') {
+        // Reserve the controller before any async checks so cancellation
+        // cannot race a late model response into a new desktop session.
+        selection = desktopSelection(
+          req.sessionId,
+          { source: 'settings', route: req.route },
+          gesture.fingerprint,
+          displayLayout().key,
+          req.ticket,
+        );
+      } else {
+        const choice = Promise.withResolvers<Choice | undefined>();
+        lastPoll = Date.now();
+        prompt = {
+          id: req.ticket,
+          sessionId: req.sessionId,
+          runId: req.runId,
+          vision: req.vision,
+          full: req.permissionMode === 'full',
+          expires: Date.now() + 120000,
+          choose: choice.resolve,
+        };
+        selection = await choice.promise;
+        if (!selection) throw Error('未取得本轮授权');
+      }
       selection.requestKey = req.requestKey;
       if (selection.fingerprint !== gesture.fingerprint) throw Error('模型已变更');
     } else if (prompt) throw Error('已有电脑申请');
@@ -284,9 +339,11 @@ export function createComputerHost(options: Options) {
     )
       throw Error('电脑选择已失效');
     selected = undefined;
+    preparing = undefined;
     choices.clear();
     lastPoll = Date.now();
     offer = undefined;
+    const startEpoch = epoch;
     const common = {
       pointer: pointer.show,
       glow: glow.show,
@@ -338,22 +395,57 @@ export function createComputerHost(options: Options) {
             selection,
           ));
     try {
-      if (selection.fingerprint !== fingerprint(await options.connection()))
-        throw Error('模型已变更');
+      const connection = await options.connection();
+      if (selection.fingerprint !== fingerprint(connection)) throw Error('模型已变更');
+      if ('desktop' in selection && selection.grant.source === 'settings') {
+        if (
+          computerStartMode(prefs, req.permissionMode === 'full', req.vision).kind !== 'direct' ||
+          computerModelRoute(connection) !== selection.grant.route ||
+          !writable()
+        )
+          throw Error('当前无法直接控制桌面');
+        await refreshPending();
+        if (pending) throw Error('上次操作待核对');
+      }
+      // start() itself minimizes the main window once the desktop bar is visible.
+      if (startEpoch !== epoch || current.closed() || current !== controller || !available())
+        throw Error('控制已取消');
       const result = await current.start();
       health = '组件正常';
       return result;
     } catch {
+      if (
+        startEpoch === epoch &&
+        !current.closed() &&
+        'desktop' in selection &&
+        selection.grant.source === 'settings'
+      )
+        notice = {
+          sessionId: req.sessionId,
+          text: pending
+            ? '请先核对上一次电脑操作的结果。'
+            : !writable()
+              ? '停止快捷键不可用，请在「设置 → 电脑控制」更换快捷键。'
+              : '桌面控制未启动，请检查当前模型和电脑控制设置。',
+        };
       current.stop(false);
       message = '未授权或窗口不可用，请重新选择。';
       throw Error('电脑任务未启动');
     }
   }
-  function arm(input: StartChatRunInput, direct: boolean, connection: unknown) {
+  function arm(input: StartChatRunInput, direct: boolean, connection: unknown, sentAt: number) {
+    if (sentAt !== epoch) {
+      if (input.computerTicket) throw Error('电脑控制设置或会话已更改');
+      return;
+    }
+    if (direct) {
+      preparing = undefined;
+      notice = undefined;
+    }
     if (!input.computerTicket) {
       if (supported && direct && input.requestKey)
         gestures.set(input.requestKey, {
-          ...(input.sessionId ? { sessionId: input.sessionId } : {}),
+          sessionId: input.sessionId ?? sessionIdForRequest(input.requestKey),
           fingerprint: fingerprint(connection),
           expires: Date.now() + 300000,
         });
@@ -386,11 +478,24 @@ export function createComputerHost(options: Options) {
   const modelChanged = new Error('模型连接已变更，请刷新窗口列表后重新选择。');
   async function ui(raw: unknown, pickerGrant?: boolean): Promise<ComputerView> {
     const input = desktopRequest.parse(raw);
+    const requestedAt = epoch;
     message = '';
     try {
       if (input.kind === 'view') {
         lastPoll = Date.now();
         if (input.sessionId !== undefined) {
+          if (input.sessionId !== viewedSession) {
+            if (viewedSession !== undefined) {
+              epoch++;
+              choices.clear();
+              offer = undefined;
+            }
+            viewedSession = input.sessionId;
+            for (const [key, gesture] of gestures)
+              if (gesture.sessionId !== input.sessionId) gestures.delete(key);
+            if (preparing && preparing.sessionId !== input.sessionId) preparing = undefined;
+            if (notice && notice.sessionId !== input.sessionId) notice = undefined;
+          }
           if (prompt && input.sessionId !== prompt.sessionId) decline();
           if (controller && controller.task.sessionId !== input.sessionId) {
             if (controller.task.desktop) controller.stop(true);
@@ -410,17 +515,72 @@ export function createComputerHost(options: Options) {
         if (available() && (!controller?.task.desktop || pickerGrant === true))
           await controller?.resume();
       } else if (input.kind === 'discard') {
-        selected = undefined;
-        offer = undefined;
-        choices.clear();
+        invalidateSends();
       } else if (input.kind === 'settings' && supported) {
         const { kind: _kind, ...next } = input;
+        // Only an explicit click in Settings can opt into automatic desktop access.
+        if (
+          !next.confirmBeforeControl &&
+          ((prefs.confirmBeforeControl &&
+            (pickerGrant !== true || next.enabled !== prefs.enabled)) ||
+            (next.enabled && !prefs.enabled && pickerGrant !== false))
+        )
+          throw Error('需要在设置中确认');
         if (!next.enabled) stop();
         if (controller && !controller.closed()) throw Error('任务正在运行');
+        // With no picker there is no later offer to resolve an occupied stop key.
+        if (
+          next.enabled &&
+          !next.confirmBeforeControl &&
+          (!prefs.enabled || prefs.confirmBeforeControl) &&
+          next.shortcut === prefs.shortcut
+        )
+          next.shortcut = desktopShortcut();
         mkdirSync(dir, { recursive: true });
-        writeFileSync(file, JSON.stringify(input));
+        writeFileSync(file, JSON.stringify({ kind: 'settings', ...next }));
+        if (
+          next.confirmBeforeControl !== prefs.confirmBeforeControl ||
+          next.allowWindowSelection !== prefs.allowWindowSelection
+        )
+          stop();
+        else if (next.enabled !== prefs.enabled) invalidateSends();
         prefs = next;
         shortcut();
+      } else if (input.kind === 'prepare-desktop') {
+        if (
+          !available() ||
+          prefs.confirmBeforeControl ||
+          prompt ||
+          (controller && !controller.closed())
+        )
+          throw Error('电脑控制不可用');
+        const entry = (preparing = { sessionId: input.sessionId });
+        selected = undefined;
+        const connection = await options.connection();
+        const route = computerModelRoute(connection);
+        const vision =
+          resolveEffectiveModelInfo(connection).imageInputSupported &&
+          connection.imageInputEnabled !== false;
+        await refreshPending();
+        if (
+          preparing !== entry ||
+          !available() ||
+          prefs.confirmBeforeControl ||
+          prompt ||
+          (controller && !controller.closed())
+        )
+          throw Error('控制已取消');
+        preparing = undefined;
+        if (!route || !vision) message = '请先切换到支持截图和工具调用的模型。';
+        else if (pending) message = '请先核对上一次电脑操作的结果。';
+        else if (!writable()) message = '停止快捷键不可用，请在「设置 → 电脑控制」更换快捷键。';
+        else
+          selected = desktopSelection(
+            input.sessionId,
+            { source: 'settings', route },
+            fingerprint(connection),
+            displayLayout().key,
+          );
       } else if (input.kind === 'resolve') {
         if (controller && !controller.closed()) {
           message = '请先停止电脑任务，再核对。';
@@ -448,6 +608,7 @@ export function createComputerHost(options: Options) {
         }
       } else if (
         input.kind === 'desktop-offer' &&
+        prefs.confirmBeforeControl &&
         supported &&
         (!controller || controller.closed())
       ) {
@@ -461,6 +622,7 @@ export function createComputerHost(options: Options) {
         if (route && vision && prompt?.full !== false) {
           const layout = displayLayout();
           await refreshPending();
+          if (requestedAt !== epoch || !prefs.confirmBeforeControl) throw Error('授权请求已失效');
           offer = {
             id: randomUUID(),
             fingerprint: fingerprint(connection),
@@ -474,6 +636,7 @@ export function createComputerHost(options: Options) {
         const grant = offer;
         offer = undefined;
         if (
+          !prefs.confirmBeforeControl ||
           !grant ||
           grant.id !== input.id ||
           !pickerGrant ||
@@ -485,6 +648,8 @@ export function createComputerHost(options: Options) {
         const current = fingerprint(await options.connection());
         if (grant.fingerprint !== current) throw modelChanged;
         if (
+          requestedAt !== epoch ||
+          !prefs.confirmBeforeControl ||
           !supported ||
           !options.parent()?.isFocused() ||
           options.parent()?.isMinimized() ||
@@ -503,18 +668,13 @@ export function createComputerHost(options: Options) {
           shortcut();
         }
         if (!available() || !writable()) throw Error('停止快捷键不可用');
-        const next: DesktopSelection = {
-          desktop: true,
-          layout: grant.layout,
-          pickerGrant: grant.route,
-          fingerprint: grant.fingerprint,
-          sessionId: input.sessionId,
-          ticket: prompt?.id ?? randomUUID(),
-          expires: Date.now() + 300000,
-          visual: true,
-          screenshots: true,
-          actions: true,
-        };
+        const next = desktopSelection(
+          input.sessionId,
+          { source: 'picker', route: grant.route },
+          grant.fingerprint,
+          grant.layout,
+          prompt?.id,
+        );
         choices.clear();
         if (prompt) {
           const p = prompt;
@@ -525,7 +685,7 @@ export function createComputerHost(options: Options) {
         available() &&
         (!controller || controller.closed() || (controller.task.paused && !controller.task.desktop))
       ) {
-        if (input.kind === 'windows') {
+        if (input.kind === 'windows' && canSelectComputerWindow(prefs)) {
           offer = undefined;
           choices.clear();
           const connection = await options.connection();
@@ -535,17 +695,20 @@ export function createComputerHost(options: Options) {
           const candidates = api().list();
           const game = candidates.find((t) => t.game);
           const verified = game && (await verifyCandidate(gameRoot, game));
-          if (available()) {
+          if (requestedAt === epoch && available() && canSelectComputerWindow(prefs)) {
             choices.clear();
             for (const target of candidates)
               if (!target.game || (verified && game === target))
                 choices.set(randomUUID(), { target, fingerprint: model, route });
           }
         } else if (input.kind === 'select') {
-          if (pickerGrant === undefined) throw Error('需要点击授权按钮');
+          if (pickerGrant === undefined || !canSelectComputerWindow(prefs))
+            throw Error('需要点击授权按钮');
           const live = fingerprint(await options.connection());
           if (
+            requestedAt !== epoch ||
             !available() ||
+            !canSelectComputerWindow(prefs) ||
             (controller && !controller.closed() && !controller.task.paused) ||
             input.promptId !== prompt?.id ||
             (prompt && prompt.sessionId !== input.sessionId)
@@ -617,6 +780,8 @@ export function createComputerHost(options: Options) {
       message,
       pending,
     };
+    if (input.kind === 'view' && notice && notice.sessionId === input.sessionId)
+      view.notice = notice.text;
     if (prompt)
       view.prompt = {
         id: prompt.id,
@@ -628,7 +793,7 @@ export function createComputerHost(options: Options) {
       view.desktopChoice = { id: offer.id, displays: offer.displays, shortcut: offer.shortcut };
       view.pickerRoute = offer.route;
     }
-    if (input.kind === 'windows') {
+    if (input.kind === 'windows' && canSelectComputerWindow(prefs)) {
       view.choices = Array.from(choices, ([id, { target: t }]) => ({
         id,
         label: t.label,
@@ -655,6 +820,7 @@ export function createComputerHost(options: Options) {
     return view;
   }
   return {
+    sendEpoch: () => epoch,
     arm,
     request,
     ui,
@@ -668,6 +834,10 @@ export function createComputerHost(options: Options) {
     },
     // Invalidate before the permission update crosses IPC, including pending selection and UAC.
     permissionChanging(sessionId: string) {
+      epoch++;
+      offer = undefined;
+      choices.clear();
+      if (preparing?.sessionId === sessionId) preparing = undefined;
       for (const [key, gesture] of gestures)
         if (gesture.sessionId === sessionId) gestures.delete(key);
       if (prompt?.sessionId === sessionId) decline();

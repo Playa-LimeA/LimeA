@@ -40,7 +40,9 @@ const full = process.argv.includes('--full');
 const endRound = reviewTask ? 5 : readOnlyDesktop ? 4 : desktop ? 7 : visual ? (full ? 5 : 3) : 4;
 const observations = new Set();
 const firstTurn = process.argv.includes('--first');
-const requestMode = firstTurn || visual || process.argv.includes('--request');
+const automatic = desktop && process.argv.includes('--auto-desktop');
+const viaMenu = automatic && process.argv.includes('--via-menu');
+const requestMode = !viaMenu && (firstTurn || visual || process.argv.includes('--request'));
 const imageMarkers = [];
 function checkNoScreenshots(data) {
   assert.ok(imageMarkers.length);
@@ -506,6 +508,134 @@ try {
   await page.waitForFunction(
     async () => (await globalThis.limea.getStartupState()).phase === 'shell-ready',
   );
+  const focusWork = async () => {
+    // Playwright can report document.hasFocus() while the native window is minimized.
+    await page.bringToFront();
+    assert.ok(
+      await app.evaluate(({ BrowserWindow }) => {
+        const win =
+          BrowserWindow.getAllWindows().find((w) =>
+            w.webContents.getURL().endsWith('index.html'),
+          ) ?? BrowserWindow.getAllWindows()[0];
+        if (win.isMinimized()) win.restore();
+        if (!win.isVisible()) win.show();
+        if (!win.isFocused()) win.focus();
+        return win.isVisible() && !win.isMinimized() && win.isFocused();
+      }),
+      'fixture must start from a focused Work window',
+    );
+    await page.waitForFunction(() => globalThis.document.hasFocus());
+  };
+  if (automatic || !desktop) {
+    await focusWork();
+    await page.getByRole('button', { name: '打开设置', exact: true }).first().click();
+    await page.getByRole('button', { name: '电脑控制', exact: true }).click();
+    const settings = page.locator('.computer-settings:visible');
+    const toggle = async (name, enabled) => {
+      const control = settings.getByRole('switch', { name, exact: true });
+      await focusWork();
+      await control.click();
+      await settings
+        .getByRole('switch', { name, exact: true, checked: enabled })
+        .waitFor({ timeout: 3500 })
+        .catch(async (error) => {
+          const view = await page.evaluate(() =>
+            globalThis.limea.computerRequest({ kind: 'view' }),
+          );
+          console.log(
+            'switch failed',
+            name,
+            await page.evaluate(() => globalThis.document.hasFocus()),
+            view.enabled,
+            view.confirmBeforeControl,
+            view.hotkey,
+            await settings.getByRole('alert').allTextContents(),
+          );
+          throw error;
+        });
+    };
+    await settings.getByRole('switch', { name: '启动前弹窗确认', checked: true }).waitFor();
+    assert.equal(
+      await settings.getByRole('switch', { name: '允许选择窗口', checked: false }).count(),
+      1,
+    );
+    if (automatic) {
+      assert.ok(full);
+      const combined = {
+        kind: 'settings',
+        enabled: true,
+        confirmBeforeControl: false,
+        allowWindowSelection: false,
+        actions: false,
+        screenshots: false,
+        shortcut: 'Ctrl+Alt+Shift+Escape',
+      };
+      const forged = await page.evaluate(
+        (input) => globalThis.limea.computerRequest(input),
+        combined,
+      );
+      assert.ok(forged.confirmBeforeControl && !forged.enabled);
+      // A real click on the confirmation switch must not enable both settings.
+      const confirm = settings.getByRole('switch', { name: '启动前弹窗确认' });
+      await confirm.evaluate((button, input) => {
+        button.addEventListener(
+          'click',
+          (event) => {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            globalThis.modifiedSetting = globalThis.limea.computerRequest(input);
+          },
+          { capture: true, once: true },
+        );
+      }, combined);
+      await confirm.click();
+      const rejected = await page.evaluate(() => globalThis.modifiedSetting);
+      assert.ok(rejected.confirmBeforeControl && !rejected.enabled);
+      await toggle('启动前弹窗确认', false);
+      const disabled = await page.evaluate(() =>
+        globalThis.limea.computerRequest({ kind: 'view' }),
+      );
+      assert.ok(!disabled.enabled && !disabled.confirmBeforeControl);
+      await toggle('启动前弹窗确认', true);
+      await toggle('启用电脑控制', true);
+    }
+    await toggle('允许选择窗口', true);
+    await settings.getByRole('switch', { name: '允许发送窗口截图' }).waitFor();
+    if (automatic) {
+      if (process.argv.includes('--settings-preview'))
+        await settings.screenshot({ path: 'artifacts/computer-build/v11-picker.png' });
+      await toggle('启动前弹窗确认', false);
+      assert.equal(await settings.getByRole('switch', { name: '允许选择窗口' }).count(), 0);
+      assert.equal(await settings.getByRole('switch', { name: '允许发送窗口截图' }).count(), 0);
+      const hidden = await page.evaluate(() =>
+        globalThis.limea.computerRequest({ kind: 'windows' }),
+      );
+      assert.equal(hidden.choices, undefined);
+      assert.equal(hidden.selection, undefined);
+      assert.equal(hidden.task, undefined);
+      await toggle('启动前弹窗确认', true);
+      assert.equal(
+        await settings.getByRole('switch', { name: '允许选择窗口', checked: true }).count(),
+        1,
+      );
+      await toggle('启动前弹窗确认', false);
+      await toggle('启用电脑控制', false);
+      await toggle('启用电脑控制', true);
+      const check = await page.evaluate(() => globalThis.limea.computerRequest({ kind: 'view' }));
+      assert.ok(check.hotkey, 'automatic mode should have a usable stop shortcut');
+      const preferences = JSON.parse(
+        await readFile(join(profile, 'settings', 'computer.json'), 'utf8'),
+      );
+      assert.equal(preferences.confirmBeforeControl, false);
+      assert.equal(preferences.enabled, true);
+      assert.equal(preferences.shortcut, check.shortcut);
+      if (process.argv.includes('--settings-preview'))
+        await settings.screenshot({ path: 'artifacts/computer-build/v11-direct.png' });
+    }
+    await page.getByRole('button', { name: '返回工作区', exact: true }).click();
+    await editor.waitFor();
+    console.log('PASS: computer settings, window controls and stored choices');
+  }
   if (refuse) {
     const blocked = await page.evaluate(async () => {
       try {
@@ -563,27 +693,36 @@ try {
             return registered;
           };
         }, full);
-      await page.bringToFront();
-      assert.ok(
-        await app.evaluate(({ BrowserWindow }) => {
-          const win =
-            BrowserWindow.getAllWindows().find((w) =>
-              w.webContents.getURL().endsWith('index.html'),
-            ) ?? BrowserWindow.getAllWindows()[0];
-          if (win.isMinimized()) win.restore();
-          win.show();
-          win.focus();
-          return win.isFocused();
-        }),
-        'fixture must start from a focused Work window',
-      );
+      await focusWork();
+      if (desktop) {
+        const probe = windowProbe();
+        const target = probe.inspect(Number(id)),
+          other = probe.inspect(Number(await readFile(join(dir, 'peer.txt'), 'utf8')));
+        assert.ok(target?.pid === pid && other?.pid === pid);
+        owned = { probe, target, other, dir };
+      }
+      if (automatic) {
+        await page.evaluate(() => {
+          globalThis.pickerSeen = false;
+          new globalThis.MutationObserver(() => {
+            if (globalThis.document.querySelector('.computer-dialog')) globalThis.pickerSeen = true;
+          }).observe(globalThis.document.body, { childList: true, subtree: true });
+        });
+      }
+      const nextBar = desktop
+        ? app
+            .waitForEvent('window', { predicate: (w) => w !== page, timeout: 19000 })
+            .catch(() => app.windows().find((w) => w !== page))
+        : undefined;
       if (requestMode || refuse) {
         await page.waitForFunction(() => globalThis.document.hasFocus());
         await editor.fill('帮我用电脑控制，处理桌面任务 LimeComputerCheck');
         await page.waitForTimeout(350);
         await editor.press('Enter');
-        await page.getByText('助手申请电脑控制', { exact: true }).first().waitFor();
-        assert.equal(requests, 1);
+        if (!automatic) {
+          await page.getByText('助手申请电脑控制', { exact: true }).first().waitFor();
+          assert.equal(requests, 1);
+        }
         if (refuse) {
           await page.getByRole('dialog').getByText('取消', { exact: true }).click();
           await page
@@ -613,30 +752,80 @@ try {
         await page.getByRole('menuitem', { name: '电脑控制' }).click();
       }
       if (desktop) {
-        const probe = windowProbe();
-        const target = probe.inspect(Number(id)),
-          other = probe.inspect(Number(await readFile(join(dir, 'peer.txt'), 'utf8')));
-        assert.ok(target?.pid === pid && other?.pid === pid);
-        owned = { probe, target, other, dir };
-        const grant = page.getByRole('button', { name: '启用并授权本轮', exact: true });
-        await grant.waitFor();
-        assert.ok(
-          await grant.evaluate(async (b) => {
-            try {
-              await globalThis.limea.computerRequest(JSON.parse(b.dataset.computerChoice));
-              return false;
-            } catch {
-              return true;
-            }
-          }),
-        );
-        assert.equal(await page.getByRole('button', { name: /LimeFixture.exe/ }).count(), 0);
-        const nextBar = app
-          .waitForEvent('window', { predicate: (w) => w !== page, timeout: 8000 })
-          .catch(() => app.windows().find((w) => w !== page));
-        await grant.click();
+        if (viaMenu) {
+          await page
+            .locator('.computer-chip')
+            .getByText(/整个桌面/)
+            .waitFor({ timeout: 5000 });
+          await app.evaluate(({ BrowserWindow }) => {
+            const main = BrowserWindow.getFocusedWindow();
+            main.hide();
+            main.show();
+            main.focus();
+          });
+          await page.locator('.computer-chip').waitFor({ state: 'hidden', timeout: 6000 });
+          await focusWork();
+          const revoked = await page.evaluate(() =>
+            globalThis.limea.computerRequest({ kind: 'view' }),
+          );
+          assert.ok(!revoked.selection && !revoked.task);
+          await page.locator('.composer-add-trigger:visible').click();
+          await page.getByRole('menuitem', { name: '电脑控制' }).click();
+          await page
+            .locator('.computer-chip')
+            .getByText(/整个桌面/)
+            .waitFor({ timeout: 5000 });
+          const before = await page.evaluate(() =>
+            globalThis.limea.computerRequest({ kind: 'view' }),
+          );
+          assert.ok(before.selection && !before.prompt && !before.task);
+          await page.getByRole('button', { name: '移除电脑控制' }).click();
+          await page.locator('.computer-chip').waitFor({ state: 'hidden' });
+          await page.locator('.composer-add-trigger:visible').click();
+          await page.getByRole('menuitem', { name: '电脑控制' }).click();
+          await page
+            .locator('.computer-chip')
+            .getByText(/整个桌面/)
+            .waitFor({ timeout: 5000 });
+          await editor.fill('LimeComputerCheck');
+          await page.waitForTimeout(350);
+          await editor.press('Enter');
+        } else if (!automatic) {
+          assert.equal(
+            await page.getByRole('button', { name: '仅一个窗口', exact: true }).count(),
+            0,
+          );
+          const grant = page.getByRole('button', { name: '启用并授权本轮', exact: true });
+          await grant.waitFor();
+          assert.ok(
+            await grant.evaluate(async (b) => {
+              try {
+                await globalThis.limea.computerRequest(JSON.parse(b.dataset.computerChoice));
+                return false;
+              } catch {
+                return true;
+              }
+            }),
+          );
+          assert.equal(await page.getByRole('button', { name: /LimeFixture.exe/ }).count(), 0);
+          await grant.click();
+        }
         const bar = await nextBar;
+        if (!bar) {
+          console.log(
+            'desktop did not start',
+            await page.locator('.chat-composer-area [role="status"]').allTextContents(),
+          );
+        }
         assert.ok(bar, 'floating controls');
+        if (automatic) {
+          assert.equal(await page.evaluate(() => globalThis.pickerSeen), false);
+          assert.equal(requests, viaMenu ? 0 : 1);
+          console.log(
+            'PASS: no picker, desktop active from',
+            viaMenu ? 'composer menu' : 'assistant request',
+          );
+        }
         bar.setDefaultTimeout(5500);
         await bar.getByText('正在控制桌面').waitFor();
         assert.ok(
@@ -786,7 +975,7 @@ try {
         assert.deepEqual(await app.evaluate(() => globalThis.desktopTestPrompts), []);
         assert.equal(round, directAnswer ? endRound : endRound + 1);
         if (readOnlyDesktop) {
-          assert.equal(requests, 1);
+          assert.equal(requests, viaMenu ? 0 : 1);
           assert.equal(observations.size, endRound);
           assert.ok(
             await app.evaluate(({ BrowserWindow }) =>

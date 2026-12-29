@@ -17,7 +17,11 @@ import { stillMatches, visualPlan, type Probe, type Point } from './visual.ts';
 import { isMasked, sameWindow, type DesktopFrame } from './desktop-frame.ts';
 import { desktopPoint, inputGroup, type desktopInput } from './desktop-input.ts';
 import type { WindowTarget } from './windows.ts';
-export type DesktopSelection = Omit<Selection, 'target'> & { desktop: true; layout: string };
+export type DesktopSelection = Omit<Selection, 'target' | 'pickerGrant'> & {
+  desktop: true;
+  layout: string;
+  grant: { source: 'picker' | 'settings'; route: string };
+};
 type Bind = Extract<ComputerHostRequest, { kind: 'bind' }>;
 type Call = Extract<ComputerHostRequest, { kind: 'tool' }>;
 export type DesktopControls = { pause(): void; resume(): Promise<void>; stop(): void };
@@ -201,8 +205,8 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
       !selection.actions ||
       !selection.visual ||
       !selection.screenshots ||
-      !selection.pickerGrant ||
-      selection.pickerGrant !== bind.route ||
+      !selection.grant.route ||
+      selection.grant.route !== bind.route ||
       selection.sessionId !== bind.sessionId ||
       selection.ticket !== bind.ticket ||
       selection.expires < Date.now() ||

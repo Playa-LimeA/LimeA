@@ -3,6 +3,9 @@ import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import {
+  canSelectComputerWindow,
+  computerStartMode,
+  desktopRequest,
   desktopSchemas,
   computerSchemas,
   type ComputerTool,
@@ -14,6 +17,50 @@ import { isMasked, obscure, scaleDesktop, type DesktopFrame } from './desktop-fr
 import { desktopPoint, dispatchGroup, inputGroup } from './desktop-input.ts';
 import { pointerLayout, pointerSize, type PointerMark } from './pointer.ts';
 import type { WindowTarget } from './windows.ts';
+
+test('旧设置默认保留启动确认、隐藏范围选择，免确认只在启用的完全访问桌面生效', () => {
+  const original = {
+    kind: 'settings',
+    enabled: true,
+    shortcut: 'Ctrl+Alt+Shift+F10',
+    screenshots: true,
+    actions: false,
+  };
+  const prefs = desktopRequest.parse(original);
+  assert.equal(prefs.kind, 'settings');
+  assert.deepEqual(prefs, { ...original, confirmBeforeControl: true, allowWindowSelection: false });
+  assert.equal(computerStartMode(prefs, true, true).kind, 'confirm');
+  assert.equal(computerStartMode({ ...prefs, enabled: false }, true, true).kind, 'confirm');
+  assert.equal(computerStartMode(prefs, true, false).kind, 'unavailable');
+  assert.equal(computerStartMode(prefs, false, true).kind, 'unavailable');
+  const picker = { ...prefs, allowWindowSelection: true };
+  assert.ok(canSelectComputerWindow(picker));
+  assert.equal(computerStartMode(picker, true, true).kind, 'confirm');
+  assert.equal(computerStartMode(picker, false, true).kind, 'window');
+  assert.equal(computerStartMode(picker, true, false).kind, 'window');
+  for (const choice of [prefs, picker]) {
+    const direct = { ...choice, confirmBeforeControl: false };
+    assert.equal(canSelectComputerWindow(direct), false);
+    assert.equal(computerStartMode(direct, true, true).kind, 'direct');
+    assert.equal(computerStartMode(direct, false, true).kind, 'unavailable');
+    assert.equal(computerStartMode(direct, true, false).kind, 'unavailable');
+    assert.equal(computerStartMode({ ...direct, enabled: false }, true, true).kind, 'unavailable');
+  }
+});
+
+test('预选桌面只能传会话，不能从渲染端指定权限、连接或授权来源', () => {
+  const input = { kind: 'prepare-desktop', sessionId: 's' };
+  assert.deepEqual(desktopRequest.parse(input), input);
+  for (const patch of [
+    { sessionId: '' },
+    { permissionMode: 'full' },
+    { actions: true },
+    { desktop: true },
+    { grant: { source: 'settings', route: 'local' } },
+    { route: 'local' },
+  ])
+    assert.equal(desktopRequest.safeParse({ ...input, ...patch }).success, false);
+});
 
 const first: WindowTarget = {
   id: 12,
@@ -41,7 +88,7 @@ const selection = {
   desktop: true,
   sessionId: 's',
   ticket: 'grant',
-  pickerGrant: 'local',
+  grant: { source: 'picker', route: 'local' },
   layout: 'layout',
   screenshots: true,
   visual: true,
@@ -201,7 +248,8 @@ test('仅真实的本轮完全访问、模型与显示器授权可开启整个�
     );
   }
   for (const patch of [
-    { pickerGrant: '' },
+    { grant: { source: 'picker' as const, route: '' } },
+    { grant: { source: 'settings' as const, route: 'different' } },
     { actions: false },
     { screenshots: false },
     { visual: false },

@@ -98,6 +98,32 @@ export function createDesktopApi(): DesktopApi {
     terminalRequest: (input) => ipcRenderer.invoke(DESKTOP_IPC.terminalRequest, input),
     computerRequest: (input) => {
       if (
+        input.kind === 'settings' &&
+        !input.confirmBeforeControl &&
+        gesture?.eventPhase &&
+        gesture.target instanceof Element
+      ) {
+        const control = gesture.target.closest<HTMLButtonElement>(
+          'button[data-computer-preference]',
+        );
+        const field = control?.dataset.computerPreference;
+        if (
+          control &&
+          !control.disabled &&
+          ((field === 'confirmBeforeControl' && control.getAttribute('aria-checked') === 'true') ||
+            (field === 'enabled' &&
+              control.getAttribute('aria-checked') === 'false' &&
+              input.enabled))
+        ) {
+          gesture = undefined;
+          return ipcRenderer.invoke(
+            DESKTOP_IPC.computerRequest,
+            input,
+            field === 'confirmBeforeControl',
+          );
+        }
+      }
+      if (
         input.kind === 'resume' &&
         gesture?.eventPhase &&
         gesture.target instanceof Element &&

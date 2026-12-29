@@ -2,6 +2,8 @@ import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Monitor, Pause, Play, Square, X } from 'lucide-react';
 import {
   shortcuts,
+  computerStartMode,
+  canSelectComputerWindow,
   type ComputerPreferences,
   type DesktopRequest,
   type ComputerView,
@@ -14,12 +16,23 @@ import {
   DialogFooter,
 } from '../../../components/ui/dialog';
 import { Button } from '../../../components/ui/button';
+import { Switch } from '../../../components/ui/switch';
+import { Select } from '../../../components/ui/select';
 import './computer.css';
 
 type Services = { computerRequest(input: DesktopRequest): Promise<ComputerView> };
 export const PickComputer = createContext<(() => void) | undefined>(undefined);
 
-const preferences = ({ actions, enabled, screenshots, shortcut }: ComputerPreferences) => ({
+const preferences = ({
+  actions,
+  enabled,
+  screenshots,
+  shortcut,
+  confirmBeforeControl,
+  allowWindowSelection,
+}: ComputerPreferences) => ({
+  confirmBeforeControl,
+  allowWindowSelection,
   actions,
   enabled,
   screenshots,
@@ -29,11 +42,18 @@ export function useComputer(
   services: Services,
   sessionId: string | null,
   active: boolean,
+  fullAccess: boolean,
+  vision: boolean,
   mounted = true,
 ) {
   const [view, set] = useState<ComputerView>();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
+  const [pickError, setPickError] = useState('');
+  useEffect(() => {
+    setPickError('');
+    setOpen(false);
+  }, [sessionId, active]);
   const revision = useRef(0);
   const request = useCallback(
     async (input: DesktopRequest) => {
@@ -70,13 +90,32 @@ export function useComputer(
   return {
     view,
     selection,
+    vision,
     sessionId,
     open,
     setOpen,
     error,
     setError,
     request,
-    pick: () => setOpen(true),
+    pickError,
+    pick: () => {
+      if (!sessionId || !view) return;
+      setPickError('');
+      setError('');
+      const mode = computerStartMode(view, fullAccess, vision);
+      if (mode.kind === 'unavailable') {
+        setPickError(mode.message);
+        return;
+      }
+      if (mode.kind === 'direct') {
+        if (!selection)
+          void request({ kind: 'prepare-desktop', sessionId }).then((result) => {
+            setPickError(result?.message ?? '无法连接电脑控制组件。');
+          });
+        return;
+      }
+      setOpen(true);
+    },
   };
 }
 type State = ReturnType<typeof useComputer>;
@@ -96,8 +135,10 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
   const full = prompt?.full ?? fullAccess;
   const [game, setGame] = useState(false);
   const [single, setSingle] = useState(false);
-  const canDesktop = full && prompt?.vision !== false && !view?.task && !!view?.supported;
-  const desktop = canDesktop && !single;
+  const vision = prompt?.vision ?? state.vision;
+  const canDesktop = full && vision && !view?.task && !!view?.supported;
+  const canChoose = !!view && canSelectComputerWindow(view);
+  const desktop = canDesktop && (!canChoose || !single);
   const desktopShortcut = desktop ? view?.shortcut : undefined;
   const generation = useRef(0);
   const close = () => {
@@ -119,7 +160,11 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
     if (!open && !prompt) setSingle(false);
   }, [open, prompt]);
   useEffect(() => {
-    if ((open || prompt?.id) && (view?.enabled || desktop)) {
+    if (
+      (open || prompt?.id) &&
+      view?.confirmBeforeControl &&
+      (desktop || (canChoose && view.enabled))
+    ) {
       setGame(false);
       visual(!!view?.screenshots);
       write(!!view?.actions);
@@ -129,13 +174,15 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
     open,
     prompt?.id,
     view?.enabled,
+    view?.confirmBeforeControl,
+    canChoose,
     view?.screenshots,
     view?.actions,
     desktopShortcut,
     desktop,
     refresh,
   ]);
-  if (!view || !sessionId) return null;
+  if (!view || !sessionId || !view.confirmBeforeControl || (!desktop && !canChoose)) return null;
   const choice = {
     kind: 'select',
     id: desktop ? (picker?.desktopChoice?.id ?? '') : selected,
@@ -143,7 +190,7 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
     sessionId,
     ...(prompt ? { promptId: prompt.id } : {}),
     visual: desktop || game,
-    screenshots: desktop || game || (screenshots && prompt?.vision !== false),
+    screenshots: desktop || game || (screenshots && vision),
     actions: desktop || ((game || actions) && view.hotkey && !view.pending),
   } satisfies DesktopRequest;
   return (
@@ -168,7 +215,7 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
             </>
           )}
         </DialogDescription>
-        {canDesktop && (
+        {canDesktop && canChoose && (
           <div className="computer-scope" role="group" aria-label="控制范围">
             <button type="button" aria-pressed={desktop} onClick={() => setSingle(false)}>
               整个桌面
@@ -215,7 +262,10 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
                 <small>{picker.pickerRoute}</small>
               </div>
             ) : (
-              <p role="alert">当前模型暂时无法接收桌面画面。可改选「仅一个窗口」读取控件。</p>
+              <p role="alert">
+                当前模型暂时无法接收桌面画面。
+                {canChoose ? '可改选「仅一个窗口」读取控件。' : '请切换到支持图片的模型。'}
+              </p>
             )}
             <p>
               完全访问 · 任务完成后自动结束。可用悬浮条接管或停止，紧急停止键为{' '}
@@ -262,8 +312,8 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
             <label>
               <input
                 type="checkbox"
-                disabled={game || prompt?.vision === false}
-                checked={game || (screenshots && prompt?.vision !== false)}
+                disabled={game || !vision}
+                checked={game || (screenshots && vision)}
                 onChange={(e) => visual(e.target.checked)}
               />{' '}
               允许发送所选窗口截图
@@ -281,12 +331,12 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
               <input
                 type="checkbox"
                 checked={game}
-                disabled={elevated || !view.hotkey || view.pending || prompt?.vision === false}
+                disabled={elevated || !view.hotkey || view.pending || !vision}
                 onChange={(e) => setGame(e.target.checked)}
               />{' '}
               纯视觉与前台键鼠（游戏、自绘窗口）
             </label>
-            {prompt?.vision === false && (
+            {!vision && (
               <p role="alert">
                 当前模型通道不能直接接收图片。游戏操作请先换用支持图片和工具调用的模型。
               </p>
@@ -315,7 +365,7 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
             <small>请勿选择含隐私、凭据或支付信息的窗口。紧急停止 {view.shortcut}</small>
           </div>
         ) : (
-          <p>默认关闭。启用后可为单次任务选择窗口，任务结束即撤销权限。</p>
+          <p>启用后可以选择本轮控制的窗口。任务结束后自动停止。</p>
         )}
         {error && <p role="alert">{error}</p>}
         <DialogFooter>
@@ -333,8 +383,7 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
                       !view.hotkey &&
                       picker.desktopChoice.shortcut === view.shortcut) ||
                     view.pending
-                  : !selected ||
-                    (game && (!view.hotkey || view.pending || prompt?.vision === false))
+                  : !selected || (game && (!view.hotkey || view.pending || !vision))
               }
               onClick={() =>
                 void (async () => {
@@ -371,13 +420,25 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
   );
 }
 export function ComputerChip({ state }: { state: State }) {
-  if (!state.selection) return null;
+  if (!state.selection) {
+    const notice = state.pickError || state.view?.notice;
+    return notice && !state.open && !state.view?.task && !state.view?.prompt ? (
+      <p role="status">{notice}</p>
+    ) : null;
+  }
   return (
     <div className="computer-chip">
-      <button type="button" onClick={state.pick}>
-        <Monitor size={15} />
-        电脑控制 · {state.selection.label}
-      </button>
+      {state.view?.confirmBeforeControl ? (
+        <button type="button" onClick={state.pick}>
+          <Monitor size={15} />
+          电脑控制 · {state.selection.label}
+        </button>
+      ) : (
+        <span>
+          <Monitor size={15} />
+          电脑控制 · {state.selection.label}
+        </span>
+      )}
       <button
         type="button"
         aria-label="移除电脑控制"
@@ -417,11 +478,15 @@ export function ComputerBar({ state }: { state: State }) {
             </strong>
             <span>{task.label}</span>
           </div>
-          {!task.desktop && task.paused && sessionId === task.sessionId && (
-            <button type="button" onClick={state.pick}>
-              切换窗口
-            </button>
-          )}
+          {!task.desktop &&
+            task.paused &&
+            sessionId === task.sessionId &&
+            view &&
+            canSelectComputerWindow(view) && (
+              <button type="button" onClick={state.pick}>
+                切换窗口
+              </button>
+            )}
           <button
             type="button"
             data-computer-resume={task.paused ? 'true' : undefined}
@@ -552,62 +617,97 @@ export function ComputerSettings({ state }: { state: State }) {
   if (!v) return null;
   const save = (patch: Partial<ComputerPreferences>) =>
     void state.request({ kind: 'settings', ...preferences(v), ...patch });
-  return (
-    <section className="computer-body computer-settings">
-      <h2>电脑控制</h2>
-      <p>
-        仅限 Windows 11
-        x64。完全访问下可一次授权本轮整个桌面，也可只授权单个窗口。关闭功能将立即停止电脑任务。
-      </p>
-      <label>
-        <input
-          type="checkbox"
-          disabled={!v.supported}
-          checked={v.enabled}
-          onChange={(e) => save({ enabled: e.target.checked })}
-        />
-        启用电脑控制
-      </label>
-      <Warning view={v} />
-      <div className="computer-row">
-        <span>Windows 组件 · {v.health}</span>
-        <Button
-          variant="ghost"
-          disabled={!v.enabled || !!v.task}
-          onClick={() => void state.request({ kind: 'health' })}
-        >
-          检测组件
-        </Button>
+  const busy = !!v.task;
+  const toggle = (
+    key: Exclude<keyof ComputerPreferences, 'shortcut'>,
+    label: string,
+    description?: string,
+  ) => (
+    <div className="command-setting-row">
+      <div>
+        <label htmlFor={'computer-' + key}>{label}</label>
+        {description && <p id={'computer-hint-' + key}>{description}</p>}
       </div>
-      <strong>每次选择窗口时的默认选项</strong>
-      <label>
-        <input
-          type="checkbox"
-          checked={v.screenshots}
-          onChange={(e) => save({ screenshots: e.target.checked })}
-        />
-        允许发送窗口截图
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={v.actions}
-          onChange={(e) => save({ actions: e.target.checked })}
-        />
-        允许常规操作
-      </label>
-      <label>
-        紧急停止
-        <select
-          value={v.shortcut}
-          onChange={(e) => save({ shortcut: e.target.value as ComputerPreferences['shortcut'] })}
-        >
-          {shortcuts.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-      </label>
-      {state.error && <p role="alert">{state.error}</p>}
+      <Switch
+        id={'computer-' + key}
+        aria-label={label}
+        aria-describedby={description ? 'computer-hint-' + key : undefined}
+        data-computer-preference={key}
+        disabled={!v.supported || (busy && key !== 'enabled')}
+        checked={v[key]}
+        onCheckedChange={(checked) => save({ [key]: checked })}
+      />
+    </div>
+  );
+  return (
+    <section className="settings-page computer-settings">
+      <div className="settings-page-content">
+        <header className="settings-page-header">
+          <h1>电脑控制</h1>
+          <p>完全访问模式下默认控制整个桌面。任务结束后自动停止，也可以随时用悬浮条接管。</p>
+        </header>
+        <h2 className="settings-preference-heading">启动方式</h2>
+        <div className="settings-preference-group">
+          {toggle('enabled', '启用电脑控制', '在工作会话中使用。关闭后立即停止当前电脑任务。')}
+          {toggle(
+            'confirmBeforeControl',
+            '启动前弹窗确认',
+            v.confirmBeforeControl
+              ? '关闭后，在完全访问模式下，助手可根据你发送的工作消息直接操作键鼠，所有屏幕画面和窗口标题会发给当前模型。'
+              : v.enabled
+                ? '完全访问下，助手可根据你发送的工作消息直接观察桌面、切换窗口并操作键鼠。所有屏幕画面和窗口标题会发给当前模型。'
+                : '请先启用电脑控制。启用后，完全访问模式下将直接共享所有屏幕画面和窗口标题给当前模型，并允许助手操作键鼠。',
+          )}
+          {v.confirmBeforeControl &&
+            toggle(
+              'allowWindowSelection',
+              '允许选择窗口',
+              '确认时可从「整个桌面」切换到「仅一个窗口」。其他权限模式仅支持单窗口。',
+            )}
+        </div>
+        {canSelectComputerWindow(v) && (
+          <>
+            <h2 className="settings-preference-heading">单窗口默认选项</h2>
+            <div className="settings-preference-group">
+              {toggle('screenshots', '允许发送窗口截图')}
+              {toggle('actions', '允许常规操作')}
+            </div>
+          </>
+        )}
+        <h2 className="settings-preference-heading">停止与检测</h2>
+        <div className="settings-preference-group">
+          <div className="command-setting-row">
+            <div>
+              <label htmlFor="computer-shortcut">紧急停止</label>
+              <p>按下快捷键立即结束本轮控制。开启免确认时若有冲突，会自动改用可用的快捷键。</p>
+            </div>
+            <Select
+              id="computer-shortcut"
+              value={v.shortcut}
+              disabled={!v.supported || busy}
+              options={shortcuts.map((key) => ({ value: key, label: key }))}
+              onValueChange={(value) =>
+                save({ shortcut: value as ComputerPreferences['shortcut'] })
+              }
+            />
+          </div>
+          <div className="command-setting-row">
+            <div>
+              <h3>Windows 组件</h3>
+              <p>{v.health}</p>
+            </div>
+            <Button
+              variant="outline"
+              disabled={!v.enabled || busy}
+              onClick={() => void state.request({ kind: 'health' })}
+            >
+              检测组件
+            </Button>
+          </div>
+        </div>
+        <Warning view={v} />
+        {state.error && <p role="alert">{state.error}</p>}
+      </div>
     </section>
   );
 }

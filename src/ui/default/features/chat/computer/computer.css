@@ -14,8 +14,8 @@
   border-radius: 9px;
 }
 .computer-scope button[aria-pressed='true'] {
-  background: #574bcb;
-  color: white;
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-weight: 600;
 }
 .computer-share {
@@ -44,6 +44,7 @@
 .computer-row,
 .computer-chip,
 .computer-chip button,
+.computer-chip > span,
 .computer-list button {
   display: flex;
   align-items: center;
@@ -52,17 +53,6 @@
 .computer-row {
   justify-content: space-between;
 }
-.computer-settings {
-  padding: 32px;
-  max-width: 720px;
-  margin-inline: auto;
-  overflow: auto;
-}
-.computer-settings h2 {
-  font-size: 21px;
-  font-weight: 600;
-}
-.computer-settings select,
 .computer-list,
 .computer-panel pre {
   border: 1px solid color-mix(in srgb, currentColor 14%, transparent);

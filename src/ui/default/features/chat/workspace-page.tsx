@@ -1266,10 +1266,18 @@ function WorkspaceContent({
     chat.error === 'tool-result-unknown' &&
     latestAssistant?.parts.some((part) => part.tool?.status === 'unknown');
   const composerError = requestErrorAlreadyShown || toolErrorInMessage ? null : chat.error;
+  const fullComputerAccess =
+    (chat.activeSession?.workspaceBoundAt != null
+      ? chat.activeSession.permissionMode
+      : chat.workspaceChoice.draft.mode) === 'full';
   const computer = useComputer(
     services,
     chat.activeSessionId,
     active && activeView === 'workspace' && conversationMode === 'work',
+    fullComputerAccess,
+    !!selectedModel?.supportsVision &&
+      activeProfile?.models.find((model) => model.offeringId === selectedModel.offeringId)?.metadata
+        ?.input?.image !== false,
     active,
   );
   const canPick =
@@ -1592,16 +1600,7 @@ function WorkspaceContent({
         {(canPick ||
           computer.view?.task?.paused ||
           (computer.view?.prompt && computer.view.prompt.sessionId === chat.activeSessionId)) &&
-          active && (
-            <ComputerPicker
-              state={computer}
-              fullAccess={
-                (chat.activeSession?.workspaceBoundAt != null
-                  ? chat.activeSession.permissionMode
-                  : chat.workspaceChoice.draft.mode) === 'full'
-              }
-            />
-          )}
+          active && <ComputerPicker state={computer} fullAccess={fullComputerAccess} />}
         {active &&
           (activeView === 'workspace' || projectEditor?.startFresh) &&
           projectEditor?.draftId === chat.workspaceChoice.draft.id && (
