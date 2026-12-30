@@ -110,7 +110,7 @@
     "test:computer:desktop": "node scripts/test-computer-electron.mjs --desktop --full",
     "test:computer:continuous": "node scripts/test-computer-electron.mjs --visual --full",
     "test:computer:visual": "node scripts/test-computer-electron.mjs --visual",
-    "test:computer": "node --test src/main/computer/desktop-controller.test.ts src/main/computer/game-input.test.ts src/main/computer/controller.test.ts src/infrastructure/database/computer-actions.test.ts src/application/computer-use/service.test.ts src/application/computer-use/task-memory.test.ts",
+    "test:computer": "node --test src/main/computer/desktop-controller.test.ts src/main/computer/ask-bubble.test.ts src/main/computer/game-input.test.ts src/main/computer/controller.test.ts src/infrastructure/database/computer-actions.test.ts src/application/computer-use/service.test.ts src/application/computer-use/task-memory.test.ts",
     "test:computer:windows": "node scripts/test-computer-window.mjs",
     "test:computer:electron": "node scripts/test-computer-electron.mjs",
     "test:smoke": "pnpm build:search-providers && pnpm build:model-catalog && pnpm build:harness && pnpm build:database && pnpm build:sqlite-probe && pnpm build && node scripts/run-tests.mjs",

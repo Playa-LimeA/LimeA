@@ -149,6 +149,14 @@ export function desktopBar(
     },
     live: () =>
       !closed && !parent.isDestroyed() && !bar.isDestroyed() && (!shown || bar.isVisible()),
+    /** true 暂时露出主窗供用户回应，false 重新收起。 */
+    reveal(value: boolean) {
+      if (closed || parent.isDestroyed()) return;
+      if (!value && !parent.isMinimized()) {
+        minimized = true;
+        parent.minimize();
+      } else if (value && parent.isMinimized()) parent.restore();
+    },
     pause(value: boolean) {
       if (closed || paused === value) return;
       paused = value;

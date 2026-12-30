@@ -216,6 +216,38 @@ async function fixture(
   };
   return { controller, ctx, call, read };
 }
+test('等待回应不按接管处理，也不计空闲超时', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const { controller: c, ctx, call, read } = await fixture(false, false, false, 'full');
+  await read();
+  await c.request({ kind: 'suspend', runId: 'r' });
+  ctx.tick++;
+  c.monitor();
+  c.pause('主窗口已最小化', true);
+  t.mock.timers.tick(400000);
+  assert.ok(!c.task.paused && !c.expired());
+  await c.request({ kind: 'unsuspend', runId: 'r' });
+  assert.ok(!c.task.paused && !c.closed());
+  assert.ok((await call('ComputerRead', {})).observation);
+  await c.request({ kind: 'busy', runId: 'r' });
+  t.mock.timers.tick(400000);
+  assert.ok(!c.expired());
+  await c.request({ kind: 'idle', runId: 'r' });
+  t.mock.timers.tick(400000);
+  assert.ok(c.expired());
+  c.stop(false);
+});
+test('回应后目标迟迟不在前台只转为暂停，不取消本轮', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const { controller: c, ctx } = await fixture(true, true, false, 'full');
+  await c.request({ kind: 'suspend', runId: 'r' });
+  ctx.foreground = false;
+  const resumed = c.request({ kind: 'unsuspend', runId: 'r' });
+  t.mock.timers.tick(46000);
+  await resumed;
+  assert.ok(c.task.paused && !c.closed());
+  c.stop(false);
+});
 test('电脑控制拒绝任意方法、路径、混合定位、越界和敏感窗口', async () => {
   const observationId = randomUUID();
   for (const input of [

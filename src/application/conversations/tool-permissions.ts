@@ -88,8 +88,9 @@ export function createToolPermissions(
     'reservedRoot' | 'readableRoot' | 'resolveCommandReadRoot' | 'isProtected' | 'overlapsProtected'
   >,
   describeSandbox?: (mode: PermissionMode) => string | null,
+  holdForApproval?: Parameters<typeof createToolApprovals>[1],
 ) {
-  const approvals = createToolApprovals(store);
+  const approvals = createToolApprovals(store, holdForApproval);
   const { approve } = approvals;
   const files = createFileAuthorization(store, paths, resolveImagePath, skillResources);
   const commands = createCommandAuthorization(

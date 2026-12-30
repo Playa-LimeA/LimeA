@@ -137,21 +137,7 @@ export function createRunController(options: RunControllerOptions) {
       await input.admitted?.(record, controller.signal);
       let computer: ToolDefinition[] | undefined;
       function refreshComputer() {
-        if (computer) return;
-        computer = tools?.computerDefinitions?.(record.runId);
-        if (computer && tools) {
-          tools = {
-            store: tools.store,
-            definitions: [
-              ...computer,
-              ...tools.definitions.filter((t) => t.name === 'Todo' || t.name === 'Ask'),
-            ],
-            ...(tools.authorize ? { authorize: tools.authorize } : {}),
-            ...(tools.readToolEffectStatus
-              ? { readToolEffectStatus: tools.readToolEffectStatus }
-              : {}),
-          };
-        }
+        computer ??= tools?.computerDefinitions?.(record.runId);
       }
       refreshComputer();
       await coordination?.started(record, controller.signal);
@@ -304,7 +290,6 @@ export function createRunController(options: RunControllerOptions) {
           teamReadResult: boolean,
         ) => {
           if (!driver.toolsSupported || !tools) return undefined;
-          if (computer) return tools;
           if (input.teamGroupReply) {
             const names = driver.groupToolNames;
             return names
@@ -485,6 +470,17 @@ export function createRunController(options: RunControllerOptions) {
               : undefined,
             teamDirect && Boolean(await tools?.teamReadResult?.(record)),
           );
+          // 电脑工具叠加在本轮原有工具之上，原有工具仍走各自的过滤与授权。
+          if (computer && enabledTools)
+            enabledTools = {
+              ...enabledTools,
+              definitions: [
+                ...enabledTools.definitions.filter(
+                  (tool) => !computer!.some((added) => added.name === tool.name),
+                ),
+                ...computer,
+              ],
+            };
           if (offer && enabledTools)
             enabledTools = {
               ...enabledTools,

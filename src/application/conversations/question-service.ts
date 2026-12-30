@@ -30,6 +30,11 @@ export function createQuestionService(options: {
   store: QuestionStore;
   readAskSettings(signal: AbortSignal): Promise<AskSettings>;
   onTeamQuestionPending?(sessionId: string): void;
+  /** 进入等待用户回应时调用，返回的函数在等待结束后调用。 */
+  hold?(
+    runId: string,
+    question?: Pick<ToolQuestion, 'questionId' | 'questions'>,
+  ): Promise<() => Promise<void>>;
 }) {
   type Waiter = { wake(): void; refresh(): Promise<void>; failure?: unknown };
   const waiting = new Map<string, Waiter>();
@@ -147,7 +152,15 @@ export function createQuestionService(options: {
       await entry.refresh();
       if (record.status === 'pending' && !scope.signal.aborted) {
         schedule(record);
-        await notification.promise;
+        const release = await options.hold?.(
+          scope.runId,
+          toolName === 'Ask' && !record.delegatedTo ? record : undefined,
+        );
+        try {
+          await notification.promise;
+        } finally {
+          await release?.();
+        }
       }
       if (scope.signal.aborted || closed) throw new AskError('ask-cancelled');
       if (entry.failure) throw entry.failure;
@@ -222,8 +235,14 @@ export function createQuestionService(options: {
             }),
           );
           await entry.refresh();
-          if (record.review!.continuedAt === null && !scope.signal.aborted && !closed)
-            await notification.promise;
+          if (record.review!.continuedAt === null && !scope.signal.aborted && !closed) {
+            const release = await options.hold?.(scope.runId);
+            try {
+              await notification.promise;
+            } finally {
+              await release?.();
+            }
+          }
           if (scope.signal.aborted || closed) throw new AskError('ask-cancelled');
           if (entry.failure) throw entry.failure;
           const saved = await stored(() => options.store.getQuestion(questionId));

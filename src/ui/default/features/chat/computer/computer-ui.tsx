@@ -271,6 +271,9 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
               完全访问 · 任务完成后自动结束。可用悬浮条接管或停止，紧急停止键为{' '}
               {picker?.desktopChoice?.shortcut ?? view.shortcut}。
             </p>
+            <small>
+              本轮仍可使用当前权限档位下的文件、命令、搜索、插件、记忆、定时任务和子代理，画面内容会影响助手如何使用它们。
+            </small>
             <small>向高权限游戏发送输入时，Windows 可能单独要求授权游戏助手。</small>
             {view.pending && <p role="alert">上次操作仍待核对，请先在电脑控制栏中核对。</p>}
             {error && (
@@ -362,6 +365,9 @@ export function ComputerPicker({ state, fullAccess }: { state: State; fullAccess
                 请勿用于登录、购买或涉及敏感信息的界面。
               </small>
             )}
+            <small>
+              本轮仍可使用当前权限档位下的文件、命令、搜索、插件、记忆、定时任务和子代理，画面内容会影响助手如何使用它们。
+            </small>
             <small>请勿选择含隐私、凭据或支付信息的窗口。紧急停止 {view.shortcut}</small>
           </div>
         ) : (

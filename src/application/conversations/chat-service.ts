@@ -578,7 +578,7 @@ export function createChatService(
       : (projectBinding?.revision ?? input.projectRevision ?? workspace?.revision);
     const loadProjectInstructions =
       conversationMode === 'work' &&
-      !variant &&
+      (!variant || variant === 'computer') &&
       !internal?.agentTask &&
       !internal?.origin &&
       (!internal || command) &&
@@ -753,7 +753,7 @@ export function createChatService(
       content: input.content,
       ...(!notificationExecutions &&
       !input.pluginTool &&
-      !variant &&
+      (!variant || variant === 'computer') &&
       !internal?.origin &&
       !internal?.agentTask &&
       !internal?.externalAuthorizationId
@@ -843,7 +843,7 @@ export function createChatService(
                   userProfile,
                   shellSnapshot,
                   runId,
-                  undefined,
+                  searchPlan?.mode === 'external' ? searchPlan : undefined,
                   conversationMode,
                   'computer',
                 ));

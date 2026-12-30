@@ -160,6 +160,8 @@ export interface ModelDriver {
     /** 宿主内部的会话或独立任务标识，仅用于需要会话路由的协议适配。 */
     sessionId?: string;
     computerGate?: () => Promise<void>;
+    /** 只随本次请求发送的内容（屏幕画面与笔记）：计入预算，不进上下文整理和回执。 */
+    volatileMessages?: readonly ModelMessage[];
     messages: readonly ModelMessage[];
     /**
      * 本步追加的运行时提示（设备时间、命令环境等）在 messages 中的起点。

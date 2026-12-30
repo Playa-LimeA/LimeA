@@ -1,4 +1,5 @@
 import type { PermissionMode } from './workspaces.ts';
+import type { AskAnswer, AskQuestionView } from './tools/ask.ts';
 import { z } from 'zod';
 
 export const computerTools = [
@@ -345,7 +346,11 @@ export type ComputerHostRequest = { runId: string } & (
       vision: boolean;
       permissionMode: PermissionMode;
     }
-  | { kind: 'gate' | 'end' }
+  // suspend/unsuspend bracket a wait for the user's reply; busy/idle bracket ordinary tools.
+  | { kind: 'gate' | 'end' | 'unsuspend' | 'reveal' | 'busy' | 'idle' }
+  // bubble：回应走提问气泡，整桌面不必露出主窗。
+  | { kind: 'suspend'; bubble?: boolean }
+  | { kind: 'prompt'; questions: AskQuestionView[] }
   | { kind: 'tool'; epoch: number; executionId: string; name: ComputerTool; input: unknown }
 );
 export interface ComputerReply {
@@ -355,6 +360,7 @@ export interface ComputerReply {
   epoch: number;
   result: ComputerResult;
   observation?: Observation;
+  answers?: AskAnswer[];
 }
 export type ComputerHostPort = (request: ComputerHostRequest) => Promise<ComputerReply>;
 export function receipt(outcome: ComputerResult['outcome'], content: string): ComputerResult {

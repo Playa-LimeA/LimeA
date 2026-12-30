@@ -1,5 +1,7 @@
 import type { PermissionMode } from '../../shared/contracts/workspaces.ts';
 import test from 'node:test';
+import { z } from 'zod';
+import type { ToolDefinition } from '../../harness/ports/tool.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { computerService } from './service.ts';
@@ -34,7 +36,12 @@ async function fixture(mode: PermissionMode = 'request', visual = false, desktop
     async resolveComputerAction() {},
   };
   let epoch = 1;
+  const hosted: string[] = [];
   const host: ComputerHostPort = async (req) => {
+    if (['suspend', 'unsuspend', 'prompt', 'reveal', 'busy', 'idle'].includes(req.kind))
+      hosted.push(req.kind);
+    if (req.kind === 'prompt')
+      return { epoch, result: receipt('observed', 'ok'), answers: [{ id: 'a', selected: ['甲'] }] };
     if (req.kind === 'bind') granted = req.permissionMode;
     if (req.kind === 'end') lifecycle.push('end');
     if (req.kind === 'tool') {
@@ -142,6 +149,7 @@ async function fixture(mode: PermissionMode = 'request', visual = false, desktop
       });
   return {
     model,
+    hosted,
     lifecycle,
     sent,
     release,
@@ -168,20 +176,13 @@ test('首次流式参数、完整调用与最终回复均隔离，敏感值仅�
   await f.execute('ComputerAct', input);
   assert.deepEqual(f.actions, ['begin:exec', 'write', 'responded:exec']);
   assert.ok((await f.tool('ComputerAct', { ...data, appHandle: marker })).invalid);
-  await assert.rejects(f.tool('shell', { script: marker }));
-  await assert.rejects(f.tool('Ask', { topic: marker }));
-  await assert.rejects(f.tool('Todo', { items: [{ step: marker, status: 'pending' }] }));
-  const todo = await f.tool('Todo', { items: [{ step: 'read', status: 'completed' }] });
-  assert.ok(JSON.stringify(todo.input).includes('观察所选窗口'));
-  f.pause();
-  await assert.rejects(f.service.helperSignal('r'));
 });
 test('截图和控件仅进入活跃请求，摘要、释放、晚到失效事件不泄漏也不阻止总结', async () => {
   const f = await fixture();
   await f.execute('ComputerRead', (await f.tool('ComputerRead', {})).input);
   const seen: boolean[] = [];
   const driver = f.model(async function* (input) {
-    seen.push(JSON.stringify(input.messages).includes(marker));
+    seen.push(JSON.stringify(input.volatileMessages ?? []).includes(marker));
     yield { type: 'finish' };
   });
   await f.run(driver);
@@ -199,9 +200,9 @@ test('纯正文回答先释放控制、再交付原文，释放回执前先失�
     const f = await fixture('full', desktop, desktop);
     await f.execute('ComputerRead', (await f.tool('ComputerRead', {})).input);
     const answer = f.model(async function* (input) {
-      assert.ok(JSON.stringify(input.messages).includes(marker));
+      assert.ok(JSON.stringify(input.volatileMessages ?? []).includes(marker));
       assert.equal(
-        input.messages.at(-1)?.providerOptions?.['limea']?.['runtimeImageContext'],
+        input.volatileMessages!.at(-1)?.providerOptions?.['limea']?.['runtimeImageContext'],
         true,
       );
       assert.match(input.interactionInstructions!, /自动结束电脑控制/);
@@ -224,7 +225,7 @@ test('纯正文回答先释放控制、再交付原文，释放回执前先失�
     await f.run(
       f.model(async function* (input) {
         assert.deepEqual(input.tools, []);
-        assert.ok(!JSON.stringify(input.messages).includes(marker));
+        assert.ok(!JSON.stringify(input.volatileMessages ?? []).includes(marker));
         assert.match(input.interactionInstructions!, /电脑控制已结束/);
         yield { type: 'finish' };
       }),
@@ -309,8 +310,12 @@ test('连续浏览提示只辅助判断，继续操作、暂停恢复后重置',
   await check(false);
   for (let i = 0; i < 4; i++) await observe();
   await check(true);
-  await f.tool('Ask', { topic: 'object' });
-  await f.service.helperSignal('r');
+  await f.run(
+    f.model(async function* () {
+      yield { type: 'tool-call', name: 'Read', id: 'other', input: {} };
+      yield { type: 'finish', toolCalls: true };
+    }),
+  );
   await check(false);
   for (let i = 0; i < 3; i++) await observe();
   await check(true);
@@ -341,7 +346,7 @@ test('重复滚动时可直接根据跨页事实汇报，不再派发滚动或�
   await scroll('第二屏：乙报发布了 B');
   const report = '已查到两条新闻。甲报发布了 A，乙报发布了 B。';
   const answer = f.model(async function* (input) {
-    const evidence = JSON.stringify(input.messages);
+    const evidence = JSON.stringify(input.volatileMessages ?? []);
     assert.ok(evidence.includes('甲报发布了 A') && evidence.includes('乙报发布了 B'));
     assert.deepEqual(
       input.tools?.map((tool) => tool.name),
@@ -370,7 +375,7 @@ test('连续翻页未新增事实时由模型判断，继续不派发任何输�
       f.model(async function* (input) {
         await input.computerGate!();
         tools = input.tools!.map((t) => t.name);
-        body = JSON.stringify(input.messages);
+        body = JSON.stringify(input.volatileMessages ?? []);
         instructions = input.interactionInstructions!;
         yield { type: 'finish' };
       }),
@@ -406,7 +411,7 @@ test('连续翻页未新增事实时由模型判断，继续不派发任何输�
   await read({ remember: '乙报 12月2日', remaining: '' });
   const direct = await f.run(
     f.model(async function* (input) {
-      assert.ok(JSON.stringify(input.messages).includes('乙报 12月2日'));
+      assert.ok(JSON.stringify(input.volatileMessages ?? []).includes('乙报 12月2日'));
       yield { type: 'text-delta', delta: '甲报在1日发布A，乙报在2日发布B。' };
       yield { type: 'finish', finishReason: 'stop' };
     }),
@@ -423,7 +428,7 @@ test('笔记随有效令牌提交，无效调用、重复令牌、摘要、暂�
     let body = '';
     await f.run(
       f.model(async function* (input) {
-        body = JSON.stringify(input.messages);
+        body = JSON.stringify(input.volatileMessages ?? []);
         assert.ok(!input.interactionInstructions?.includes(note));
         yield { type: 'finish' };
       }),
@@ -449,7 +454,7 @@ test('笔记随有效令牌提交，无效调用、重复令牌、摘要、暂�
   const other = await fixture('full', true, true);
   await other.run(
     other.model(async function* (input) {
-      assert.ok(!JSON.stringify(input.messages).includes(note));
+      assert.ok(!JSON.stringify(input.volatileMessages ?? []).includes(note));
       yield { type: 'finish' };
     }),
   );
@@ -482,7 +487,7 @@ test('显式释放只给本轮一次无图汇报带入事实，逐次把关发�
       async function* (input) {
         await input.computerGate!();
         await input.computerGate!();
-        body = JSON.stringify(input.messages);
+        body = JSON.stringify(input.volatileMessages ?? []);
         assert.deepEqual(input.tools, []);
         yield { type: 'text-delta', delta: '现在可以汇报。' };
         yield { type: 'finish' };
@@ -498,7 +503,7 @@ test('显式释放只给本轮一次无图汇报带入事实，逐次把关发�
   assert.ok(!JSON.stringify(f.sent).includes('第一屏-事实'));
   await f.run(
     f.model(async function* (input) {
-      assert.deepEqual(input.messages, []);
+      assert.deepEqual(input.volatileMessages, []);
       yield { type: 'finish' };
     }),
   );
@@ -575,7 +580,7 @@ test('显式释放未派发时仍可观察，自动释放失败由结束清理�
   await assert.rejects(
     f.run(
       f.model(async function* (input) {
-        assert.ok(JSON.stringify(input.messages).includes(marker));
+        assert.ok(JSON.stringify(input.volatileMessages ?? []).includes(marker));
         yield { type: 'text-delta', delta: '结果' };
         yield { type: 'finish', finishReason: 'stop' };
       }),
@@ -616,25 +621,118 @@ test('重试发出前重新校验连接，暂停时丢弃模型旧输出及动�
   assert.deepEqual(f.actions, []);
 });
 
-test('超长流式参数、并行动作和托管搜索不进入聊天或派发', async () => {
-  for (const reason of ['oversize', 'parallel', 'search']) {
-    const f = await fixture();
-    const driver = f.model(async function* () {
-      if (reason === 'oversize') {
+test('超长电脑参数不进入聊天，并行的电脑调用全部判为无效', async () => {
+  const f = await fixture();
+  await assert.rejects(
+    f.run(
+      f.model(async function* () {
         yield { type: 'tool-input-start', id: marker, name: 'ComputerAct' };
         yield { type: 'tool-input-delta', id: marker, delta: marker.repeat(70000) };
-      } else if (reason === 'parallel') {
-        for (let i = 0; i < 2; i++)
-          yield { type: 'tool-call', name: 'ComputerRead', id: String(i), input: {} };
-      } else yield { type: 'native-search' } as ModelEvent;
+        yield { type: 'finish' };
+      }),
+    ),
+    (error: unknown) => error instanceof Error && !error.message.includes(marker),
+  );
+  const events = await f.run(
+    f.model(async function* () {
+      for (let i = 0; i < 2; i++)
+        yield { type: 'tool-call', name: 'ComputerRead', id: String(i), input: {} };
+      yield { type: 'finish', toolCalls: true };
+    }),
+  );
+  assert.equal(events.filter((e) => e.type === 'tool-call' && e.invalid).length, 2);
+  assert.deepEqual(f.actions, []);
+});
+
+const shell: ToolDefinition = {
+  name: 'shell',
+  description: 'run',
+  inputSchema: z.strictObject({ command: z.string() }),
+  execute: async () => ({}) as never,
+};
+const stream = (driver: ModelDriver, tools: Parameters<ModelDriver['stream']>[0]['tools']) =>
+  Array.fromAsync(
+    driver.stream({ tools: tools!, messages: [], signal: new AbortController().signal }),
+  );
+
+test('电脑工具叠加在原有工具之上，普通调用原样通过并让旧画面失效', async () => {
+  const f = await fixture('full', true, true);
+  await f.execute('ComputerRead', (await f.tool('ComputerRead', {})).input);
+  const tools = [shell, ...f.service.definitions('r')!];
+  const responseMessages = [{ role: 'assistant' as const, content: 'kept' }];
+  const events = await stream(
+    f.model(async function* (input) {
+      assert.ok(input.tools!.includes(shell));
+      assert.ok(input.tools!.some((t) => t.name === 'ComputerAct'));
+      assert.equal(input.exclusiveTools, undefined);
+      assert.equal(input.volatileMessages!.length, 1);
+      yield { type: 'tool-call', name: 'shell', id: 'keep', input: { command: 'npm test' } };
+      yield { type: 'finish', toolCalls: true, responseMessages };
+    }),
+    tools,
+  );
+  assert.deepEqual(events[0], {
+    type: 'tool-call',
+    name: 'shell',
+    id: 'keep',
+    input: { command: 'npm test' },
+  });
+  assert.ok(events[1]?.type === 'finish' && events[1].responseMessages === responseMessages);
+  assert.deepEqual(f.hosted, ['busy']);
+  await stream(
+    f.model(async function* (input) {
+      assert.deepEqual(input.volatileMessages, []);
+      assert.match(input.interactionInstructions!, /重新观察/);
       yield { type: 'finish' };
-    });
-    await assert.rejects(
-      f.run(driver),
-      (error: unknown) => error instanceof Error && !error.message.includes(marker),
-    );
-    assert.deepEqual(f.actions, []);
-  }
+    }),
+    tools,
+  );
+  assert.deepEqual(f.hosted, ['busy', 'idle']);
+});
+
+test('电脑调用与普通调用混合时只拒绝电脑调用', async () => {
+  const f = await fixture('full', true, true);
+  const events = await stream(
+    f.model(async function* () {
+      yield { type: 'tool-call', name: 'ComputerRead', id: 'a', input: {} };
+      yield { type: 'tool-call', name: 'shell', id: 'b', input: {} };
+      yield { type: 'finish', toolCalls: true, responseMessages: [] };
+    }),
+    [shell, ...f.service.definitions('r')!],
+  );
+  const calls = events.filter((e) => e.type === 'tool-call');
+  assert.deepEqual(
+    calls.map((c) => [c.name, !!c.invalid]),
+    [
+      ['ComputerRead', true],
+      ['shell', false],
+    ],
+  );
+  assert.ok(events.at(-1)?.type === 'finish' && !('responseMessages' in events.at(-1)!));
+});
+
+test('释放后保留普通工具并透传事件，等待回应只在控制期间通知主进程', async () => {
+  const f = await fixture('full', true, true);
+  const release = await f.service.hold('r');
+  await release();
+  assert.deepEqual(f.hosted, ['suspend', 'unsuspend']);
+  await f.execute(
+    'ComputerControl',
+    (await f.tool('ComputerControl', { action: 'release' })).input,
+  );
+  const events = await stream(
+    f.model(async function* (input) {
+      assert.deepEqual(input.tools, [shell]);
+      yield { type: 'tool-input-start', id: 'x', name: 'shell' };
+      yield { type: 'finish' };
+    }),
+    [shell, ...f.service.definitions('r')!],
+  );
+  assert.equal(events[0]?.type, 'tool-input-start');
+  await (
+    await f.service.hold('r')
+  )();
+  assert.deepEqual(f.hosted, ['suspend', 'unsuspend']);
 });
 
 test('电脑控制申请只接收固定动作，屏蔽参数，拒绝混合调度和拒绝后重试', async () => {
@@ -707,4 +805,42 @@ test('运行权限三档分开传递，模型只在完全访问时看到连续�
     await assert.rejects(f.run(driver), /权限已改变/);
     await f.service.finish('r');
   }
+});
+
+test('选择题走提问气泡并回填答案，开放题走主窗，提交失败请求露出主窗', async () => {
+  const f = await fixture('full', true, true);
+  const options = [
+    { label: '甲', recommended: false },
+    { label: '乙', recommended: false },
+  ];
+  const choice = [{ id: 'a', question: '?', type: 'single' as const, options }];
+  const submitted: unknown[] = [];
+  const release = await f.service.hold('r', {
+    questions: choice,
+    submit: async (answers) => void submitted.push(answers),
+  });
+  await new Promise(setImmediate);
+  await release();
+  assert.deepEqual(f.hosted, ['suspend', 'prompt', 'unsuspend']);
+  assert.deepEqual(submitted, [[{ id: 'a', selected: ['甲'] }]]);
+  for (const [code, revealed] of [
+    ['ask-expired', false],
+    ['ask-io-failed', true],
+  ] as const) {
+    f.hosted.length = 0;
+    await f.service.hold('r', {
+      questions: choice,
+      submit: async () => {
+        throw Object.assign(Error(code), { code });
+      },
+    });
+    await new Promise(setImmediate);
+    assert.equal(f.hosted.includes('reveal'), revealed);
+  }
+  f.hosted.length = 0;
+  await f.service.hold('r', {
+    questions: [{ id: 't', question: '?', type: 'text', options: [] }],
+    submit: async () => {},
+  });
+  assert.deepEqual(f.hosted, ['suspend']);
 });

@@ -91,6 +91,11 @@ export function createController(opts: Options, bind: Bind, selection: Selection
     lastUse = Date.now(),
     disabled = false;
   const seen = new Set<string>();
+  const life = new AbortController();
+  // 挂起（等用户回应）与暂停相互独立；working 表示普通工具正在执行。
+  let holds = 0,
+    working = false,
+    held: PromiseWithResolvers<void> | undefined;
   const log = (message: string) => {
     task.events.unshift(new Date().toLocaleTimeString() + '  ' + message);
     task.events.length = Math.min(task.events.length, 30);
@@ -154,6 +159,7 @@ export function createController(opts: Options, bind: Bind, selection: Selection
               : '操作前逐项确认'
             : '只读，不执行操作',
       '所选窗口内容会发送给以上模型服务商。模型回答可能复述内容并保存在对话中。应用可能自动保存或联网。仅本轮有效。',
+      '本轮仍可使用当前权限档位下的文件、命令、搜索、插件、记忆、定时任务和子代理，画面内容会影响助手如何使用它们。',
     ].join('\n\n');
     if (!(await opts.ask('允许本轮电脑控制？', detail, signal))) throw Error('未授权');
     validateSelection(signal);
@@ -225,13 +231,16 @@ export function createController(opts: Options, bind: Bind, selection: Selection
     epoch++;
     step.abort();
     paused?.resolve();
+    held?.resolve();
+    life.abort();
     clear();
     opts.invalidate(bind.runId, cancel);
     if (native) void native.dispose().catch(() => {});
   }
   let resuming = false;
-  function pause(reason = '用户已接管') {
-    if (closed || (paused && !resuming)) return;
+  // ambient：窗口隐藏、最小化等旁路事件，用户正在回应时不算接管。
+  function pause(reason = '用户已接管', ambient = false) {
+    if (closed || (ambient && holds) || (paused && !resuming)) return;
     // Another takeover during a pending resume must invalidate the pending grant too.
     if (resuming || !win || dispatched) {
       stop(true);
@@ -250,7 +259,7 @@ export function createController(opts: Options, bind: Bind, selection: Selection
     opts.invalidate(bind.runId, false);
   }
   async function resume(replacement?: Selection) {
-    if (!paused || closed || resuming || busy) return;
+    if (!paused || closed || resuming || busy || holds) return;
     resuming = true;
     try {
       step = new AbortController();
@@ -281,6 +290,46 @@ export function createController(opts: Options, bind: Bind, selection: Selection
       stop(true);
     } finally {
       resuming = false;
+    }
+  }
+  function suspend() {
+    if (holds++) return;
+    held = Promise.withResolvers<void>();
+    activeForeground = false;
+    observedTick = undefined;
+    clear();
+  }
+  // 不走 resume()：回应之后无需重新确认，等不到空闲只转为暂停，不取消本轮。
+  async function unsuspend() {
+    if (!holds || --holds) return;
+    const done = held;
+    held = undefined;
+    lastUse = Date.now();
+    try {
+      if (closed || paused) return;
+      const { signal } = step;
+      if (!opts.available()) return pause('主窗口不可见');
+      if (task.visual || task.continuous) {
+        const end = Date.now() + 45000;
+        while (
+          (task.visual && !opts.probe.foreground(target)) ||
+          !opts.probe.idle() ||
+          opts.probe.held()
+        ) {
+          if (Date.now() >= end) return pause('等待目标就绪超时');
+          await delay(125, undefined, { signal });
+          if (closed || paused || holds) return;
+        }
+      }
+      if (!(await opts.sameRoute())) return stop(true);
+      if (closed || paused || holds) return;
+      opts.probe.verify(target);
+      if (task.visual) activeForeground = true;
+      if (task.visual || task.continuous) observedTick = opts.probe.inputTick();
+    } catch {
+      if (!closed && !paused) stop(true);
+    } finally {
+      done?.resolve();
     }
   }
   // Discard input that predates the grant, never input that arrived during observation.
@@ -333,7 +382,7 @@ export function createController(opts: Options, bind: Bind, selection: Selection
     if (s.data.image) task.image = s.data.image;
   }
   function monitor() {
-    if (closed || paused || observedTick === undefined) return;
+    if (closed || paused || holds || observedTick === undefined) return;
     if (activeForeground && !opts.probe.foreground(target)) pause('目标窗口失焦，已暂停');
     else if (
       !confirming &&
@@ -681,8 +730,23 @@ export function createController(opts: Options, bind: Bind, selection: Selection
       stop(false);
       return reply(receipt('observed', '已结束'));
     }
+    // 这几类通知先于 monitor()：回应时的鼠标移动不能先触发接管。
+    if (call.kind === 'suspend' || call.kind === 'unsuspend' || call.kind === 'reveal') {
+      // 单窗口的主窗由宿主带到前台，这里只确认状态。
+      if (call.kind === 'suspend') suspend();
+      else if (call.kind === 'unsuspend') await unsuspend();
+      return reply(receipt('observed', '已更新'));
+    }
+    if (call.kind === 'busy' || call.kind === 'idle') {
+      working = call.kind === 'busy';
+      lastUse = Date.now();
+      // 普通工具可能改变界面，丢弃旧观察。
+      if (working) clear();
+      return reply(receipt('observed', '已更新'));
+    }
     monitor();
     if (call.kind === 'gate') {
+      while (held && !closed) await held.promise;
       if (paused) await paused.promise;
       check(step.signal);
       return reply(receipt('observed', '已就绪'));
@@ -692,6 +756,7 @@ export function createController(opts: Options, bind: Bind, selection: Selection
       call.epoch !== epoch ||
       busy ||
       paused ||
+      holds ||
       seen.has(call.executionId)
     )
       return reply(receipt('not-sent', '请求失效，请重新读取。'));
@@ -724,6 +789,8 @@ export function createController(opts: Options, bind: Bind, selection: Selection
   }
   return {
     task,
+    /** 控制结束时触发，暂停不触发。 */
+    ended: life.signal,
     start,
     stop,
     pause,
@@ -731,7 +798,7 @@ export function createController(opts: Options, bind: Bind, selection: Selection
     request,
     runId: bind.runId,
     monitor,
-    expired: () => Date.now() - lastUse > 300000,
+    expired: () => !holds && !working && Date.now() - lastUse > 300000,
     closed: () => closed,
   };
 }

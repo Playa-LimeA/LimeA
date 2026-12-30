@@ -28,6 +28,7 @@ export type DesktopControls = { pause(): void; resume(): Promise<void>; stop(): 
 type Indicator = {
   show(): Promise<void>;
   pause(value: boolean): void;
+  reveal(value: boolean): void;
   live(): boolean;
   dispose(): void;
 };
@@ -83,6 +84,10 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
   let last: DesktopFrame | undefined, tick: number | undefined;
   let game: { target: WindowTarget; broker: GameBroker; abort: AbortController } | undefined;
   const seen = new Set<string>();
+  // 挂起（等用户回应）与暂停相互独立。
+  let holds = 0,
+    revealed = false,
+    held: PromiseWithResolvers<void> | undefined;
   const log = (text: string) => {
     task.events.unshift(new Date().toLocaleTimeString() + '  ' + text);
     task.events.length = Math.min(30, task.events.length);
@@ -113,6 +118,7 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
     life.abort();
     resetGame();
     paused?.resolve();
+    held?.resolve();
     clear();
     bar?.dispose();
     opts.invalidate(bind.runId, cancel);
@@ -156,7 +162,7 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
   function monitor() {
     if (closed || !bar) return;
     check(life.signal);
-    if (!paused && !authorizing && !starting) {
+    if (!paused && !holds && !authorizing && !starting) {
       try {
         verify(step.signal);
       } catch {
@@ -252,10 +258,12 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
     return reply(receipt('observed', '已获本轮桌面授权，请依据首张画面继续。'), first);
   }
   async function resume(replacement?: Selection) {
-    if (closed || !paused || resuming || replacement) return;
+    if (closed || !paused || resuming || replacement || holds) return;
     resuming = true;
     try {
       const { signal } = (step = new AbortController());
+      // 暂停期间回应过提问时，主窗还露着。
+      collapse();
       while (busy) await delay(25, undefined, { signal });
       await settle(signal);
       await route(signal);
@@ -270,6 +278,42 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
       stop(true);
     } finally {
       resuming = false;
+    }
+  }
+  function reveal() {
+    if (closed || !holds) return;
+    revealed = true;
+    bar?.reveal(true);
+  }
+  function suspend(bubble: boolean) {
+    if (holds++) return;
+    held = Promise.withResolvers<void>();
+    tick = undefined;
+    resetGame();
+    clear();
+    // 主窗此前自动收起；不走气泡时需要露出来让用户回应。
+    if (!bubble) reveal();
+  }
+  function collapse() {
+    if (!revealed) return;
+    revealed = false;
+    bar?.reveal(false);
+  }
+  // 不走 resume()：等不到输入空闲只转为暂停，不取消本轮。
+  async function unsuspend() {
+    if (!holds || --holds) return;
+    const done = held;
+    held = undefined;
+    try {
+      if (closed || paused) return;
+      collapse();
+      const { signal } = step;
+      await settle(AbortSignal.any([signal, AbortSignal.timeout(45000)]));
+      await route(signal);
+    } catch {
+      if (!closed && !paused) pause('等待本机输入结束超时');
+    } finally {
+      done?.resolve();
     }
   }
   async function waitForChange(signal: AbortSignal, ms: number) {
@@ -470,15 +514,28 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
       stop(false);
       return reply(receipt('observed', '已结束'));
     }
+    // 这几类通知先于 monitor()：回应时的鼠标移动不能先触发接管。
+    if (call.kind === 'suspend' || call.kind === 'unsuspend' || call.kind === 'reveal') {
+      if (call.kind === 'suspend') suspend(!!call.bubble);
+      else if (call.kind === 'reveal') reveal();
+      else await unsuspend();
+      return reply(receipt('observed', '已更新'));
+    }
+    if (call.kind === 'busy' || call.kind === 'idle') {
+      // 普通工具可能改变桌面，丢弃旧观察。整桌面没有空闲超时。
+      if (call.kind === 'busy') clear();
+      return reply(receipt('observed', '已更新'));
+    }
     monitor();
     if (call.kind === 'gate') {
-      while (paused && !closed) await paused.promise;
+      while ((held || paused) && !closed) await (held ?? paused)!.promise;
       verify(step.signal);
       return reply(receipt('observed', '已就绪'));
     }
     if (
       call.kind !== 'tool' ||
       paused ||
+      holds ||
       busy ||
       call.epoch !== epoch ||
       seen.has(call.executionId)
@@ -499,6 +556,8 @@ export function createDesktopController(opts: Options, bind: Bind, selection: De
   return {
     task,
     runId: bind.runId,
+    /** 控制结束时触发，暂停不触发。 */
+    ended: life.signal,
     start,
     stop,
     pause,

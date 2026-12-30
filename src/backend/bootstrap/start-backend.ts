@@ -123,7 +123,9 @@ export function startBackend(modelFetch: typeof fetch): void {
         // A paused gate is released by resume, end, host revocation or IPC shutdown.
         // Keep timeouts for individual operations, never for a human takeover.
         const timer =
-          request.kind === 'gate' ? undefined : setTimeout(() => desktop.get(id)?.(), 320000);
+          request.kind === 'gate' || request.kind === 'prompt'
+            ? undefined
+            : setTimeout(() => desktop.get(id)?.(), 320000);
         desktop.set(id, (value) => {
           clearTimeout(timer);
           desktop.delete(id);

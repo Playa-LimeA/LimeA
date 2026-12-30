@@ -318,6 +318,15 @@ export function composeServices(options: {
     onFailure: options.onFailure,
   });
   const questions = createQuestionService({
+    hold: (runId, question) =>
+      computer.hold(
+        runId,
+        question && {
+          questions: question.questions,
+          submit: (answers) =>
+            questions.answerQuestion({ questionId: question.questionId, answers }),
+        },
+      ),
     store: database.store,
     readAskSettings: options.readAskSettings,
     onTeamQuestionPending(sessionId) {
@@ -438,6 +447,8 @@ export function composeServices(options: {
       mode !== 'full' && sandboxDriver.getWindowsBackend() === 'windows-acl'
         ? 'Restricted Windows ACL mode isolates writes and deletes to the workspace and approved write directories; reads and network access are not restricted, so do not request access.domains.'
         : null,
+    // 审批卡需要用户操作主窗，电脑任务在每次等待期间挂起。
+    (runId) => computer.hold(runId),
   );
   const teamRead = createTeamReadService(
     database.store,
@@ -1292,6 +1303,89 @@ export function composeServices(options: {
     database.store,
     async (sessionId) => (await database.store.getSession(sessionId))?.permissionMode ?? null,
   );
+  const authorizeTool: NonNullable<
+    NonNullable<Parameters<typeof createRunController>[0]['tools']>['authorize']
+  > = async (run, record, signal, pending, definition) => {
+    const offer = computer.offer(run.runId);
+    if (offer && definition === offer.definition && record.name === 'ComputerControl')
+      return { workspaceRoot: '', signal };
+    if (computer.definitions(run.runId)?.some((d) => d === definition && d.name === record.name))
+      return { workspaceRoot: '', signal };
+    plugins.tools.assertRunAccess(record.name, {
+      runId: run.runId,
+      sessionId: run.sessionId,
+      mode: run.conversationMode ?? 'work',
+    });
+    if (isTeamOnboardingInput(run.inputMessageId)) {
+      if (!teamCanCall(run.requestKey, run.inputMessageId, record.name))
+        throw new FileReadError('team-tools-unavailable');
+      return { workspaceRoot: '', signal };
+    }
+    if (isTeamGroupSessionId(run.sessionId)) {
+      if (record.name === 'GroupSchedule') return { workspaceRoot: '', signal };
+      return teamGroupPluginTools.authorize(run, record, signal, pending, definition);
+    }
+    if (record.name === 'GroupSchedule') throw new FileReadError('team-group-tools-unavailable');
+    const teamDirect = isTeamDirectSession(run.sessionId);
+    if (
+      teamDirect &&
+      !teamCanCallAfterRead(record.name) &&
+      (await database.store.hasTeamReadResult(run.runId))
+    )
+      throw new FileReadError('team-tools-unavailable');
+    if (isMemoryWriteTool(record.name)) {
+      if ((await database.store.getMemoryWriteTool(run.runId)) !== record.name)
+        throw new FileReadError('memory-write-not-authorized');
+      return { workspaceRoot: '', signal };
+    }
+    if (teamDirect) {
+      if (isPluginToolName(record.name))
+        return teamPluginTools.authorize(run, record, signal, pending, definition);
+      if (
+        teamCanCall(run.requestKey, run.inputMessageId, record.name) &&
+        (!isTeamSkillTool(record.name) || (await database.store.getTeamSkillRun(run.runId))) &&
+        (!isTeamWorkQuestion(run.inputMessageId) ||
+          (await database.store.getTeamWorkNotice(run.inputMessageId, run.sessionId)))
+      ) {
+        if (isTeamLocalReadTool(record.name))
+          return teamRead.authorization(run, record, signal, pending);
+        if (isTeamWebTool(record.name))
+          return permissions.authorize(run, record, signal, pending, definition);
+        return { workspaceRoot: '', signal };
+      }
+      throw new FileReadError('team-tools-unavailable');
+    }
+    if (
+      record.name === 'ListTeamMembers' ||
+      record.name === 'ListSkills' ||
+      record.name === 'InstallSkill' ||
+      record.name === 'TeamMessage' ||
+      isTeamWorkTool(record.name)
+    )
+      throw new FileReadError('team-tools-unavailable');
+    await rejectSideChatTools(database.store, run.sessionId);
+    await agents.checkPermission(run);
+    if (isMcpToolName(record.name)) return mcp.authorize(run, record, signal, pending, definition);
+    if (isConnectionWriteTool(record.name))
+      return permissions.authorizeConnectionWrite(run, record, signal, pending);
+    if (plugins.tools.requiresWriteApproval(record.name)) {
+      plugins.tools.validateInput(record.name, record.input);
+      return permissions.authorizePluginWrite(run, record, signal, pending);
+    }
+    if (isPluginToolName(record.name)) {
+      // 只读与本地存储写入也要留策略快照，但不阻断执行；写工具在上面的分支已强制授权。
+      await permissions.capturePluginPolicy(run, record);
+      return { workspaceRoot: run.workspaceRoot ?? '', signal };
+    }
+    if (isAgentTool(record.name)) return { workspaceRoot: run.workspaceRoot ?? '', signal };
+    if (record.name === 'GenerateImage') {
+      const config = await generation.settings();
+      if (!config.enabled || config.revision !== definition.generationAuthorization?.revision)
+        throw new FileReadError('image-config-changed');
+      return permissions.authorize(run, record, signal, pending, definition);
+    }
+    return permissions.authorize(run, record, signal, pending);
+  };
   const runs = createRunController({
     prepareModelContext: prepareMemoryContext,
     onModelContextPrepared: (run, stepId, receipt) =>
@@ -1530,96 +1624,7 @@ export function composeServices(options: {
           throw error;
         }
       },
-      authorize: async (run, record, signal, pending, definition) => {
-        const offer = computer.offer(run.runId);
-        if (offer && definition === offer.definition && record.name === 'ComputerControl')
-          return { workspaceRoot: '', signal };
-        if (computer.has(run.runId)) {
-          if (
-            computer.definitions(run.runId)?.some((d) => d === definition && d.name === record.name)
-          )
-            return { workspaceRoot: '', signal };
-          if (record.name !== 'Ask' && record.name !== 'Todo')
-            throw new FileReadError('team-tools-unavailable');
-          signal = AbortSignal.any([signal, await computer.helperSignal(run.runId)]);
-        }
-        plugins.tools.assertRunAccess(record.name, {
-          runId: run.runId,
-          sessionId: run.sessionId,
-          mode: run.conversationMode ?? 'work',
-        });
-        if (isTeamOnboardingInput(run.inputMessageId)) {
-          if (!teamCanCall(run.requestKey, run.inputMessageId, record.name))
-            throw new FileReadError('team-tools-unavailable');
-          return { workspaceRoot: '', signal };
-        }
-        if (isTeamGroupSessionId(run.sessionId)) {
-          if (record.name === 'GroupSchedule') return { workspaceRoot: '', signal };
-          return teamGroupPluginTools.authorize(run, record, signal, pending, definition);
-        }
-        if (record.name === 'GroupSchedule')
-          throw new FileReadError('team-group-tools-unavailable');
-        const teamDirect = isTeamDirectSession(run.sessionId);
-        if (
-          teamDirect &&
-          !teamCanCallAfterRead(record.name) &&
-          (await database.store.hasTeamReadResult(run.runId))
-        )
-          throw new FileReadError('team-tools-unavailable');
-        if (isMemoryWriteTool(record.name)) {
-          if ((await database.store.getMemoryWriteTool(run.runId)) !== record.name)
-            throw new FileReadError('memory-write-not-authorized');
-          return { workspaceRoot: '', signal };
-        }
-        if (teamDirect) {
-          if (isPluginToolName(record.name))
-            return teamPluginTools.authorize(run, record, signal, pending, definition);
-          if (
-            teamCanCall(run.requestKey, run.inputMessageId, record.name) &&
-            (!isTeamSkillTool(record.name) || (await database.store.getTeamSkillRun(run.runId))) &&
-            (!isTeamWorkQuestion(run.inputMessageId) ||
-              (await database.store.getTeamWorkNotice(run.inputMessageId, run.sessionId)))
-          ) {
-            if (isTeamLocalReadTool(record.name))
-              return teamRead.authorization(run, record, signal, pending);
-            if (isTeamWebTool(record.name))
-              return permissions.authorize(run, record, signal, pending, definition);
-            return { workspaceRoot: '', signal };
-          }
-          throw new FileReadError('team-tools-unavailable');
-        }
-        if (
-          record.name === 'ListTeamMembers' ||
-          record.name === 'ListSkills' ||
-          record.name === 'InstallSkill' ||
-          record.name === 'TeamMessage' ||
-          isTeamWorkTool(record.name)
-        )
-          throw new FileReadError('team-tools-unavailable');
-        await rejectSideChatTools(database.store, run.sessionId);
-        await agents.checkPermission(run);
-        if (isMcpToolName(record.name))
-          return mcp.authorize(run, record, signal, pending, definition);
-        if (isConnectionWriteTool(record.name))
-          return permissions.authorizeConnectionWrite(run, record, signal, pending);
-        if (plugins.tools.requiresWriteApproval(record.name)) {
-          plugins.tools.validateInput(record.name, record.input);
-          return permissions.authorizePluginWrite(run, record, signal, pending);
-        }
-        if (isPluginToolName(record.name)) {
-          // 只读与本地存储写入也要留策略快照，但不阻断执行；写工具在上面的分支已强制授权。
-          await permissions.capturePluginPolicy(run, record);
-          return { workspaceRoot: run.workspaceRoot ?? '', signal };
-        }
-        if (isAgentTool(record.name)) return { workspaceRoot: run.workspaceRoot ?? '', signal };
-        if (record.name === 'GenerateImage') {
-          const config = await generation.settings();
-          if (!config.enabled || config.revision !== definition.generationAuthorization?.revision)
-            throw new FileReadError('image-config-changed');
-          return permissions.authorize(run, record, signal, pending, definition);
-        }
-        return permissions.authorize(run, record, signal, pending);
-      },
+      authorize: authorizeTool,
       modelContext: async (run, definitions) =>
         isTeamDirectSession(run.sessionId)
           ? !isTeamUserRun(run.requestKey)
@@ -1738,7 +1743,8 @@ export function composeServices(options: {
         )
           throw Error('无效电脑任务');
         if (!desktop.route) throw Error('电脑控制未绑定模型');
-        return computer.bind(run, desktop.ticket, desktop.route, desktop.vision, desktop.signal);
+        // 绑定后继续普通准入。后续任一步失败时，运行收尾会结束电脑授权。
+        await computer.bind(run, desktop.ticket, desktop.route, desktop.vision, desktop.signal);
       }
       const admitUserTools = () => {
         if (directUserSend && !internal && !isTeamDirectSession(run.sessionId))
@@ -1888,14 +1894,14 @@ export function composeServices(options: {
       const teamReply = variant === 'team-direct';
       const skillSnapshotForRun = async () => {
         if (teamReply) return runId ? teamSkills.snapshot(runId) : [];
-        if (variant && variant !== 'team-dispatched-work') return [];
+        if (variant && variant !== 'team-dispatched-work' && variant !== 'computer') return [];
         if (!modeAllowsTool(conversationMode ?? 'work', 'Skill')) return [];
         const child = runId ? await database.store.getAgentTask({ childRunId: runId }) : null;
         if (child && !child.preset.tools.includes('Skill')) return [];
         const snapshot = await skills.snapshot(runId, {
           excludeUiOnly: Boolean(child || variant === 'team-dispatched-work'),
         });
-        if (runId && !child && !variant) primarySkillRuns.add(runId);
+        if (runId && !child && (!variant || variant === 'computer')) primarySkillRuns.add(runId);
         return snapshot;
       };
       const [skillSnapshot, systemPrompts, character] = await Promise.all([

@@ -63,8 +63,14 @@ export async function executeToolRound(args: {
     toolName: string;
     callId: string;
   }> = [];
+  // 只约束申请阶段。授权后的电脑调用与普通调用混合规则由电脑驱动决定。
   const mixedRequest =
-    calls.size > 1 && [...calls.values()].some((e) => e.record.name === 'ComputerControl');
+    calls.size > 1 &&
+    [...calls.values()].some(
+      (e) =>
+        e.record.name === 'ComputerControl' &&
+        (e.input as { action?: unknown } | undefined)?.action === 'request',
+    );
   for (const entry of calls.values()) {
     if (controller.signal.aborted) break;
     // Earlier calls in this same response may have opened an interaction or advanced it.
@@ -148,12 +154,7 @@ export async function executeToolRound(args: {
       unknown = true;
       break;
     }
-    const pausedHelper =
-      updated.status === 'cancelled' &&
-      !controller.signal.aborted &&
-      (updated.name === 'Ask' || updated.name === 'Todo') &&
-      stepTools.definitions.some((t) => t.name === 'ComputerRead');
-    if ((updated.status === 'cancelled' && !pausedHelper) || updated.status === 'queued') break;
+    if (updated.status === 'cancelled' || updated.status === 'queued') break;
     if (updated.result) {
       const step = reduceToolResultModelView({
         toolName: updated.name,
@@ -196,15 +197,13 @@ export async function executeToolRound(args: {
           toolName: updated.name,
           output: {
             type: 'error-text',
-            value: pausedHelper
-              ? 'computer-paused: previous request cancelled, observe again'
-              : knowledgeErrorReference(
-                  updated.name,
-                  updated.errorMessage
-                    ? `${updated.errorCode}: ${updated.errorMessage}`
-                    : (updated.errorCode ?? 'read-io-failed'),
-                  updated.executionId,
-                ),
+            value: knowledgeErrorReference(
+              updated.name,
+              updated.errorMessage
+                ? `${updated.errorCode}: ${updated.errorMessage}`
+                : (updated.errorCode ?? 'read-io-failed'),
+              updated.executionId,
+            ),
           },
         },
       ],

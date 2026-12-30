@@ -68,6 +68,8 @@ function lastObservation(messages) {
   const info = JSON.parse(parts.find((p) => p.type === 'input_text' || p.type === 'text').text);
   return { image, info };
 }
+const askBubbleCase = process.argv.includes('--ask-bubble');
+let asked = false;
 const refuse = process.argv.includes('--refuse');
 let requests = 0;
 let round = 0;
@@ -150,6 +152,7 @@ const server = createServer(async (req, res) => {
     const call = (name, input) =>
       readProtocolStream(protocol, input, { name, callId: 'test-' + ++callSerial });
     let answer = done('工作会话就绪');
+    const computerNames = tools.filter((t) => t.startsWith('Computer'));
     if (
       (requestMode || refuse) &&
       !round &&
@@ -164,7 +167,7 @@ const server = createServer(async (req, res) => {
       // Leave the test model idle on both sides of pause/resume. Never send desktop input.
       round++;
       await hold.promise;
-    } else if (round && tools.length === 1 && tools[0] === 'ComputerControl') {
+    } else if (round && computerNames.length === 1 && computerNames[0] === 'ComputerControl') {
       assert.ok(reviewTask && !reviewAt && (round === 2 || round === 3));
       const { info } = lastObservation(messages);
       assert.ok(!observations.has(info.observationId));
@@ -181,17 +184,35 @@ const server = createServer(async (req, res) => {
         remember: firstFact,
         remaining: missing,
       });
+    } else if (askBubbleCase && !asked && tools.includes('ComputerRead')) {
+      asked = true;
+      console.log('model asks a choice question while controlling the desktop');
+      answer = call('Ask', {
+        questions: [
+          {
+            id: 'pick',
+            question: '气泡测试：选哪个？',
+            options: [{ label: '甲' }, { label: '乙' }],
+          },
+        ],
+      });
+    } else if (askBubbleCase && asked === true && tools.includes('ComputerRead')) {
+      // 回应后旧画面已作废，先重新观察。
+      asked = 'answered';
+      assert.ok(JSON.stringify(messages).includes('乙'), 'the bubble answer must reach the model');
+      console.log('PASS: bubble answer reached the model');
+      answer = call('ComputerScreenshot', {});
     } else if (tools.includes('ComputerRead')) {
       console.log('computer round', ++round, tools.join(','));
-      assert.deepEqual(tools.sort(), [
-        'Ask',
+      assert.deepEqual(computerNames.sort(), [
         'ComputerAct',
         'ComputerControl',
         'ComputerRead',
         'ComputerScreenshot',
         'ComputerWait',
-        'Todo',
       ]);
+      for (const name of ['Ask', 'Todo', 'Read', 'Write'])
+        assert.ok(tools.includes(name), 'ordinary tool must stay available: ' + name);
       const serialized = JSON.stringify(messages);
       const msg = messages.findLast(
         (m) =>
@@ -227,8 +248,7 @@ const server = createServer(async (req, res) => {
               !!payload.instructions,
             );
           assert.ok(system.includes('自动结束电脑控制'));
-          assert.ok(/授权的浏览器界面|authorized browser window/.test(system));
-          assert.ok(!/本轮未开放联网搜索|Do not claim to have searched/.test(system));
+          assert.ok(system.includes('其他工具仍可用于任务'));
           assert.ok(JSON.stringify(payload.tools).includes('remember'));
           const notes = messages.filter(
             (m) =>
@@ -359,17 +379,26 @@ const server = createServer(async (req, res) => {
           'Expected a fresh Notes value after setValue. Receipt: ' +
             JSON.stringify(messages.findLast((m) => m.role === 'tool')?.content)?.slice(0, 300),
         );
-        answer = call('Ask', { topic: 'verify' });
+        answer = call('Ask', {
+          questions: [
+            {
+              id: 'verify',
+              type: 'text',
+              options: [],
+              question: '请核对目标应用中的结果，是否符合预期？',
+            },
+          ],
+        });
       } else if (round === 4) {
         assert.ok(!serialized.includes(secret));
-        assert.match(serialized, /computer-paused/);
+        assert.ok(serialized.includes('结果无误'), 'the answer must reach the model');
         answer = call('ComputerControl', { action: 'release' });
       } else throw Error('Unexpected repeat');
     } else if (directAnswer && round > 0) {
       throw Error('a direct answer must not require a separate summary');
     } else if (
       round === endRound &&
-      !tools.length &&
+      !computerNames.length &&
       JSON.stringify(messages).includes('LimeComputerCheck')
     ) {
       assert.ok(!JSON.stringify(messages).includes(secret));
@@ -709,6 +738,34 @@ try {
           }).observe(globalThis.document.body, { childList: true, subtree: true });
         });
       }
+      const bubbleDone = askBubbleCase
+        ? (async () => {
+            const bubble = await app.waitForEvent('window', {
+              predicate: async (w) => (await w.title()) === 'LimeA Question',
+              timeout: 40000,
+            });
+            await bubble.getByText('气泡测试：选哪个？').waitFor();
+            const state = await app.evaluate(({ BrowserWindow, globalShortcut }) => ({
+              keys: ['Alt+1', 'Alt+2', 'Alt+0'].map((k) => globalShortcut.isRegistered(k)),
+              minimized: BrowserWindow.getAllWindows().some((w) => w.isMinimized()),
+            }));
+            assert.deepEqual(state, { keys: [true, true, true], minimized: true });
+            const closed = bubble.waitForEvent('close');
+            await bubble
+              .getByText('乙')
+              .click({ noWaitAfter: true })
+              .catch(() => {});
+            await closed;
+            assert.deepEqual(
+              await app.evaluate(({ globalShortcut }) =>
+                ['Alt+1', 'Alt+2', 'Alt+0'].map((k) => globalShortcut.isRegistered(k)),
+              ),
+              [false, false, false],
+            );
+            console.log('PASS: bubble shown with main window minimized, shortcuts released');
+          })()
+        : undefined;
+      bubbleDone?.catch((error) => console.error('BUBBLE', error));
       const nextBar = desktop
         ? app
             .waitForEvent('window', { predicate: (w) => w !== page, timeout: 19000 })
@@ -1037,7 +1094,7 @@ try {
         const game = page.getByLabel(/纯视觉与前台键鼠/);
         assert.ok(await game.isEnabled(), 'requires an image capable model');
         await game.check();
-      } else await page.getByLabel('允许常规操作').check();
+      } else await page.getByRole('checkbox', { name: '允许常规操作' }).check();
       const grant = page.getByRole('button', {
         name: requestMode ? '授权并继续' : full ? '授权本轮' : '用于本轮',
         exact: true,
@@ -1193,7 +1250,12 @@ try {
         );
         return;
       }
+      // 提问期间暂停：问题仍然有效，回答后保持暂停，由用户继续。
       await page.locator('.computer-bar').getByText('暂停并接管').click();
+      await page.locator('textarea[id^="ask-custom-"]').fill('结果无误');
+      await page.getByRole('button', { name: '提交', exact: true }).click();
+      await page.waitForTimeout(1000);
+      assert.equal(round, 3);
       await page.locator('.computer-bar').getByText('继续').click();
       await page.getByText('电脑任务完成', { exact: true }).first().waitFor({ timeout: 26000 });
       const prompts = await app.evaluate(() => globalThis.desktopTestPrompts);

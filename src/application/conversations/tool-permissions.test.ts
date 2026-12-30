@@ -693,3 +693,50 @@ test('群授权在等待可信点击时撤销，原审批退出等待且无法�
     clearTimeout(timeout);
   }
 });
+
+test('每次审批等待各自挂起并结束，一次授权里的多张卡和执行阶段补充授权都成对', async () => {
+  const fake = makeStore({ mode: 'request' });
+  let held = 0;
+  let total = 0;
+  const permissions = createToolPermissions(
+    fake.store,
+    createWorkspacePaths(),
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    async (runId) => {
+      assert.equal(runId, 'run-1');
+      held++;
+      total++;
+      return async () => {
+        held--;
+      };
+    },
+  );
+  for (let i = 0; i < 2; i++)
+    await permissions.authorizeConnectionWrite(
+      run,
+      {
+        ...execution,
+        name: 'plugin_3540bc67aaf4a7ad_append_blocks',
+        input: {
+          blockId: '11111111-1111-4111-8111-111111111111',
+          children: [{ paragraph: { rich_text: [] } }],
+        },
+      } as ToolExecution,
+      new AbortController().signal,
+      async () => {
+        // 决定在挂起之后到达，与用户点击审批卡一致。
+        setImmediate(
+          () => void permissions.decide({ approvalId: fake.approval!.approvalId, approved: true }),
+        );
+      },
+    );
+  assert.equal(total, 2);
+  assert.equal(held, 0);
+});

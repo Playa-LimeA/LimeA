@@ -43,6 +43,8 @@ function checkApprovalCancellation(
 export function createToolApprovals(
   store: Pick<ConversationStore, 'createApproval' | 'getApproval' | 'decideApproval'> &
     Partial<Pick<TeamGroupPluginStore, 'isTeamGroupPluginExecutionActive'>>,
+  /** 每次等待审批前调用，返回的函数在该次等待结束后调用。 */
+  hold?: (runId: string) => Promise<() => Promise<void>>,
 ) {
   const waiting = new Map<string, () => void>();
   async function waitForGroupDecision(executionId: string, notification: Promise<void>) {
@@ -91,9 +93,15 @@ export function createToolApprovals(
       );
       if (approval.status === 'pending' && !signal.aborted) {
         await onPending();
-        if (approval.sessionId && isTeamGroupSessionId(approval.sessionId))
-          await waitForGroupDecision(execution.executionId, notification.promise);
-        else await notification.promise;
+        // 跟随单次等待：一次授权可能弹多张卡，执行阶段也可能补充授权。
+        const release = await hold?.(execution.runId);
+        try {
+          if (approval.sessionId && isTeamGroupSessionId(approval.sessionId))
+            await waitForGroupDecision(execution.executionId, notification.promise);
+          else await notification.promise;
+        } finally {
+          await release?.();
+        }
       }
       checkApprovalCancellation(execution.name, signal, accessMode);
       const saved = await confirmToolWrite(() => store.getApproval(approval.request.approvalId));

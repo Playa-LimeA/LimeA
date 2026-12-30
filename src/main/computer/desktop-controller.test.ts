@@ -136,6 +136,7 @@ async function fixture() {
     deliver: true,
     gameVerified: true,
     paused: false,
+    revealed: [] as boolean[],
   };
   const options: Params[0] = {
     open: async () => ({
@@ -194,6 +195,9 @@ async function fixture() {
         },
         pause: (v) => {
           state.paused = v;
+        },
+        reveal: (v) => {
+          state.revealed.push(v);
         },
       };
     },
@@ -306,6 +310,53 @@ test('本机接管丢弃旧动作，等待继续可取消，停止后无新截�
   assert.equal((await wait).result.outcome, 'not-sent');
   assert.equal(s.calls, 0);
   assert.equal(s.sample, 1);
+});
+test('等待回应时露出主窗且不按接管处理，回应后自动恢复', async () => {
+  const { controller: c, state: s, call } = await fixture();
+  await c.start();
+  await c.request({ kind: 'suspend', runId: 'r' });
+  s.tick++;
+  c.monitor();
+  assert.ok(!c.task.paused && !c.task.image);
+  assert.equal((await call({}, 'ComputerScreenshot')).result.outcome, 'not-sent');
+  const gate = c.request({ kind: 'gate', runId: 'r' });
+  await c.request({ kind: 'unsuspend', runId: 'r' });
+  assert.equal((await gate).epoch, 1);
+  assert.deepEqual(s.revealed, [true, false]);
+  assert.equal((await call({}, 'ComputerScreenshot')).result.outcome, 'observed');
+  c.stop(false);
+});
+test('走气泡时主窗保持收起，转回主窗后回应完再收起，停止触发结束信号', async () => {
+  const { controller: c, state: s } = await fixture();
+  await c.start();
+  await c.request({ kind: 'suspend', runId: 'r', bubble: true });
+  await c.request({ kind: 'unsuspend', runId: 'r' });
+  assert.deepEqual(s.revealed, []);
+  await c.request({ kind: 'reveal', runId: 'r' });
+  assert.deepEqual(s.revealed, []);
+  await c.request({ kind: 'suspend', runId: 'r', bubble: true });
+  await c.request({ kind: 'reveal', runId: 'r' });
+  await c.request({ kind: 'unsuspend', runId: 'r' });
+  assert.deepEqual(s.revealed, [true, false]);
+  c.pause();
+  assert.ok(!c.ended.aborted);
+  c.stop(true);
+  assert.ok(c.ended.aborted);
+});
+test('等待回应期间的暂停在回应后保持，由用户继续', async () => {
+  const { controller: c, state: s } = await fixture();
+  await c.start();
+  await c.request({ kind: 'suspend', runId: 'r' });
+  c.pause();
+  await c.resume();
+  assert.ok(c.task.paused);
+  await c.request({ kind: 'unsuspend', runId: 'r' });
+  assert.ok(c.task.paused && !c.closed());
+  assert.deepEqual(s.revealed, [true]);
+  await c.resume();
+  assert.ok(!c.task.paused);
+  assert.deepEqual(s.revealed, [true, false]);
+  c.stop(false);
 });
 test('悬浮条丢失、显示器或模型变更、锁屏、急停失效都终止控制', async () => {
   for (const patch of [

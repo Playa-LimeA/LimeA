@@ -22,12 +22,15 @@ import {
   type ComputerHostRequest,
   type ComputerPreferences,
   type ComputerView,
+  receipt,
 } from '../../shared/contracts/computer-use.ts';
 import { createControlGlow } from './glow-window.ts';
 import type { ControlAppearance } from './glow.ts';
 import type { ComputerStore } from '../../application/ports/computer-store.ts';
 import type { StartChatRunInput } from '../../shared/contracts/chat.ts';
 import { verifyCandidate, openGame } from './game-input.ts';
+import { askBubble } from './ask-bubble.ts';
+import { bubbleDeps } from './ask-bubble-window.ts';
 import { visualConfirmation } from './visual-confirm.ts';
 import { createController, type Selection } from './controller.ts';
 import { windowProbe, type WindowTarget } from './windows.ts';
@@ -221,12 +224,12 @@ export function createComputerHost(options: Options) {
     window.on('hide', () => {
       invalidateSends();
       decline();
-      if (!controller?.task.desktop) controller?.pause('主窗口已隐藏');
+      if (!controller?.task.desktop) controller?.pause('主窗口已隐藏', true);
     });
     window.on('minimize', () => {
       invalidateSends();
       decline();
-      if (!controller?.task.desktop) controller?.pause('主窗口已最小化');
+      if (!controller?.task.desktop) controller?.pause('主窗口已最小化', true);
     });
     window.on('closed', stop);
     window.webContents.on('render-process-gone', stop);
@@ -242,7 +245,7 @@ export function createComputerHost(options: Options) {
       return;
     }
     try {
-      if (!controller.task.desktop && !available()) controller.pause('主窗口不可见');
+      if (!controller.task.desktop && !available()) controller.pause('主窗口不可见', true);
       else controller.monitor();
       pointer.monitor();
     } catch {
@@ -268,8 +271,47 @@ export function createComputerHost(options: Options) {
     });
     return response === 1 && !signal.aborted;
   };
+  // 同一时刻最多一个提问气泡（工具串行执行）。
+  let bubble: AbortController | undefined;
+  function revealMain() {
+    const parent = options.parent();
+    if (!parent || parent.isDestroyed()) return;
+    if (parent.isMinimized()) parent.restore();
+    parent.show();
+    parent.focus();
+  }
+  async function reveal(runId: string) {
+    if (!controller || controller.runId !== runId || controller.ended.aborted) return;
+    // 整桌面由控制器记录是否露出，回应后据此收起。
+    if (controller.task.desktop) await controller.request({ kind: 'reveal', runId });
+    else revealMain();
+  }
+  async function askUser(req: Extract<ComputerHostRequest, { kind: 'prompt' }>) {
+    const current = controller;
+    if (!current || current.runId !== req.runId || current.ended.aborted) throw Error('无活动任务');
+    bubble?.abort();
+    const own = (bubble = new AbortController());
+    const outcome = await askBubble(
+      bubbleDeps(theme, options.parent() ?? null),
+      req.questions,
+      AbortSignal.any([own.signal, current.ended]),
+    );
+    if (bubble === own) bubble = undefined;
+    if (outcome === 'reveal') await reveal(req.runId);
+    return {
+      epoch: 0,
+      result: receipt('observed', '已结束提问气泡'),
+      ...(Array.isArray(outcome) ? { answers: outcome } : {}),
+    };
+  }
   async function request(req: ComputerHostRequest) {
     if (req.kind !== 'bind') {
+      if (req.kind === 'prompt') return askUser(req);
+      if (req.kind === 'unsuspend' || req.kind === 'end') bubble?.abort();
+      if (req.kind === 'reveal') {
+        await reveal(req.runId);
+        return { epoch: 0, result: receipt('observed', '已更新') };
+      }
       if (req.kind === 'end' && prompt?.runId === req.runId) {
         decline();
         throw Error('申请取消');

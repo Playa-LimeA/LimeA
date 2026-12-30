@@ -47,18 +47,20 @@ const desktop = schemas(desktopSchemas);
 const single = schemas(computerSchemas);
 
 export function modelTools(tools: ToolDefinition[], whole: boolean, review: boolean) {
-  if (review)
-    return tools
-      .filter((t) => t.name === 'ComputerControl')
-      .map((t) => ({
+  // 核对步骤只收掉其他电脑工具，普通工具保持原样。
+  return tools.flatMap((t) => {
+    if (!isComputerTool(t.name)) return [t];
+    if (!review) return [{ ...t, inputSchema: (whole ? desktop : single)[t.name] }];
+    if (t.name !== 'ComputerControl') return [];
+    return [
+      {
         ...t,
         description:
           'Check the user goal now. Answer directly if complete. To continue, save observed facts and the concrete remaining need. This check does not control the desktop.',
         inputSchema: reviewSchema,
-      }));
-  return tools.map((t) =>
-    isComputerTool(t.name) ? { ...t, inputSchema: (whole ? desktop : single)[t.name] } : t,
-  );
+      },
+    ];
+  });
 }
 
 export function parseComputerCall(
