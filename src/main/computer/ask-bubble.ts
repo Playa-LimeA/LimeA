@@ -50,6 +50,9 @@ export function bubbleHtml(
   );
 }
 
+// 换题后忽略作答输入。需长于系统默认的按键重复延迟（500ms），挡住双击和长按连发。
+const settleMs = 600;
+
 /** 快捷键只在气泡存在期间注册；任何结局都会注销并销毁窗口。 */
 export function askBubble(
   deps: BubbleDeps,
@@ -59,7 +62,8 @@ export function askBubble(
   if (signal.aborted) return Promise.resolve(undefined);
   return new Promise((resolve) => {
     const answers: AskAnswer[] = [];
-    let index = 0;
+    let index = 0,
+      quietUntil = 0;
     const selected = new Set<number>();
     const registered: string[] = [];
     const unavailable: string[] = [];
@@ -90,7 +94,10 @@ export function askBubble(
       });
       selected.clear();
       if (++index === questions.length) finish(answers);
-      else render();
+      else {
+        quietUntil = Date.now() + settleMs;
+        render();
+      }
     };
     const pick = (i: number) => {
       const question = questions[index];
@@ -106,6 +113,9 @@ export function askBubble(
     const command = (name: string) => {
       if (done) return;
       if (name === 'reveal') finish('reveal');
+      else if (Date.now() < quietUntil)
+        // 连续的重复输入不断顺延，停手后才接受下一题的作答。
+        quietUntil = Date.now() + settleMs;
       else if (name === 'confirm') {
         if (questions[index]?.type === 'multi' && selected.size) next();
       } else if (name.startsWith('pick/')) pick(Number(name.slice(5)) - 1);

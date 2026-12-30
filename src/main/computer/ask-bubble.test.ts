@@ -38,12 +38,20 @@ function fixture(broken: 'open' | 'none' = 'none', occupied = '') {
   return { deps, keys, state, press: (key: string) => keys.get(key)?.() };
 }
 
-test('单选按键即进入下一题，多选勾选后确认，最后整批提交并注销快捷键', async () => {
+test('单选按键即进入下一题，多选勾选后确认，最后整批提交并注销快捷键', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
   const f = fixture();
   const result = askBubble(f.deps, [single, multi], new AbortController().signal);
   assert.deepEqual([...f.keys.keys()], ['Alt+1', 'Alt+2', 'Alt+3', 'Alt+0', 'Alt+Return']);
   f.press('Alt+Return');
   f.press('Alt+2');
+  // 换题后的双击和按键连发不作答，持续连发一直顺延。
+  for (let i = 0; i < 4; i++) {
+    f.press('Alt+1');
+    f.press('Alt+Return');
+    t.mock.timers.tick(500);
+  }
+  t.mock.timers.tick(100);
   f.press('Alt+Return');
   assert.equal(f.state.disposed, 0);
   f.press('Alt+3');
