@@ -161,7 +161,12 @@ function GameIcon({ game, onLaunch }: { game: GameEntry; onLaunch: HomeScreenPro
       onClick={(event) => onLaunch({ kind: 'game', id: game.id }, event.currentTarget)}
       type="button"
     >
-      <AppIcon glyph={game.glyph} image={game.icon} tint={game.tint} />
+      <span className="gc-tile-art">
+        <AppIcon glyph={game.glyph} image={game.icon} tint={game.tint} />
+        {game.id === 'ai-wars' && (
+          <span className="gc-preview">{t('gameCenter.aiWars.preview')}</span>
+        )}
+      </span>
       <span className="gc-label">{t(game.nameKey)}</span>
     </button>
   );
@@ -194,7 +199,11 @@ function Dock({ recent, onLaunch }: Pick<HomeScreenProps, 'recent' | 'onLaunch'>
                 data-launch-id={`dock:${game.id}`}
                 key={game.id}
                 onClick={(event) => onLaunch({ kind: 'game', id: game.id }, event.currentTarget)}
-                title={t(game.nameKey)}
+                title={
+                  game.id === 'ai-wars'
+                    ? `${t(game.nameKey)} · ${t('gameCenter.aiWars.preview')}`
+                    : t(game.nameKey)
+                }
                 type="button"
               >
                 <AppIcon glyph={game.glyph} image={game.icon} size="dock" tint={game.tint} />

@@ -1232,6 +1232,9 @@ test(
       const aiWars = game.locator('.game-tile[data-game-id="ai-wars"]');
       const title = await aiWars.locator('.gc-label').innerText();
       assert.match(title, /^(谁是模王！|AI Wars)$/);
+      const preview = title === 'AI Wars' ? 'Preview' : '预览体验版';
+      assert.equal(await aiWars.locator('.gc-preview').innerText(), preview);
+      assert.equal(await game.locator('.gc-preview').count(), 1);
       const icon = await aiWars.locator('img').evaluate(async (img: HTMLImageElement) => {
         await img.decode();
         return [img.naturalWidth, img.naturalHeight];
@@ -1241,6 +1244,7 @@ test(
       const menu = game.locator('.aw-menu');
       await menu.locator('[data-hero="deepseek"]').waitFor();
       assert.equal(await menu.locator('.aw-logo').getAttribute('alt'), title);
+      assert.equal(await menu.locator('.aw-preview').innerText(), preview);
       assert.equal(await menu.locator('[data-cast]').count(), 6);
       const rank = menu.locator('[data-menu="rank"]');
       const unranked = await rank.innerText();

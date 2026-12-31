@@ -1,4 +1,5 @@
 export const aiWarsZh = {
+  preview: '预览体验版',
   play: '开始对战',
   decks: '我的牌组',
   characters: '角色展示',
@@ -98,6 +99,7 @@ export const aiWarsZh = {
 };
 
 export const aiWarsEn = {
+  preview: 'Preview',
   play: 'Play',
   decks: 'My decks',
   characters: 'Characters',

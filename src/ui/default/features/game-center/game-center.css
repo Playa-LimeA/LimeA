@@ -227,6 +227,26 @@
 .gc-cell:focus-visible {
   outline-offset: -2px;
 }
+.gc-tile-art {
+  position: relative;
+  flex: none;
+}
+.gc-preview {
+  position: absolute;
+  top: -4px;
+  right: -7px;
+  padding: 2px 6px;
+  border: 1.5px solid #fffaf3;
+  border-radius: 7px;
+  color: #412959;
+  background: #ffe088;
+  box-shadow: 0 2px 4px #25134640;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+}
 .gc-label {
   max-width: 100%;
   overflow: hidden;

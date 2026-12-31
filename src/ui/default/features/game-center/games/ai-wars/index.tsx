@@ -304,6 +304,7 @@ export default function AiWars({ services, onExit }: GamePageProps) {
                     src={image(`title-${lang}.webp`)}
                     alt={i18n.t('gameCenter.games.ai-wars.name', { ns: 'shell' })}
                   />
+                  <span className="aw-preview">{t('preview')}</span>
                 </h1>
                 <img className="aw-heart" src={image('heart.svg')} alt="" />
                 <nav>
