@@ -654,6 +654,14 @@ export function composeServices(options: {
         audio: (cacheKey) => speech.audio(cacheKey),
       },
   });
+  const local = process.env['LOCALAPPDATA'];
+  const companionDir =
+    process.env['LIMEA_AI_WARS_DIR'] ??
+    (local && !process.env['LIMEA_USER_DATA_DIR'] ? join(local, 'LimeA', 'AIWars') : undefined);
+  const companion =
+    process.platform === 'win32' && process.parentPort && companionDir
+      ? gameCenter.startCompanion(companionDir)
+      : undefined;
   const townEvents = createTownEventService({
     store: database.store,
     async getModel() {
@@ -941,7 +949,7 @@ export function composeServices(options: {
     host: pluginHost,
     // 游戏中心发起的朗读由游戏中心认领，其余照旧发给主窗口。
     emit: (event) => {
-      if (gameCenter.routeSpeechEvent(event)) return;
+      if (companion?.routeSpeechEvent(event) || gameCenter.routeSpeechEvent(event)) return;
       options.onSpeechEvent?.(event);
     },
     resolveCredential: (ciphertext, binding) =>
@@ -2149,6 +2157,7 @@ export function composeServices(options: {
       },
     },
     async dispose() {
+      companion?.close();
       gameCenter.close();
       memory.stop();
       let failure: unknown;

@@ -24,6 +24,7 @@ import type {
 import { BLANK_CHARACTER_ID } from '../../shared/contracts/character-library.ts';
 import type { GameCenterEvent, GameModelSelection } from '../../shared/contracts/game-center.ts';
 import type { BackendModelContext } from '../../shared/protocol/backend.ts';
+import { startAiWarsCompanion } from './ai-wars-companion.ts';
 import { withGameReplyPreview } from './game-reply-preview.ts';
 import { withGameReplyTools } from './game-reply-tools.ts';
 import { createModelDriver, resolveCallCapabilities } from './model-driver.ts';
@@ -263,5 +264,9 @@ export function createGameCenter(options: {
     },
   });
   /** 语音服务的事件先交给这里：游戏中心发起的请求改推给游戏中心窗口，返回 true。 */
-  return Object.assign(router, { routeSpeechEvent: speech.route });
+  return Object.assign(router, {
+    routeSpeechEvent: speech.route,
+    startCompanion: (directory: string) =>
+      startAiWarsCompanion(directory, characters, model, speechPort),
+  });
 }
