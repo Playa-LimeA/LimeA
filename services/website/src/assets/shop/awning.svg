@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 50" preserveAspectRatio="none">
+  <path fill="#fff9ed" d="M0 0h120v24q0 23-30 23T60 24q0 23-30 23T0 24Z"/>
+  <path fill="#b6abff" d="M0 0h60v24q0 23-30 23T0 24Z"/>
+  <path d="M0 0v23q0 19 30 19t30-19q0 19 30 19t30-19V0" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="4"/>
+  <path d="M0 2h120v6H0Z" fill="#645290" opacity=".12"/>
+  <path d="M0 0v24q0 23 30 23t30-23q0 23 30 23t30-23V0M60 24V0" fill="none" stroke="#443a65" stroke-width="2.5"/>
+</svg>

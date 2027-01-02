@@ -1,0 +1,4 @@
+# 与桌面端分开安装和构建，官网只发布 dist。
+packages:
+  - .
+saveExact: true

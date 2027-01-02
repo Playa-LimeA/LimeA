@@ -35,6 +35,9 @@
 /services/oauth-relay/**/*.json text eol=lf
 /services/oauth-relay/**/*.md text eol=lf
 /services/oauth-relay/**/*.yaml text eol=lf
+/services/website/** text=auto eol=lf
+/services/account/** text=auto eol=lf
+/services/website/**/*.woff2 binary
 
 # PDF fixtures contain byte offsets; preserve their exact bytes on checkout.
 /src/infrastructure/knowledge/fixtures/*.pdf binary

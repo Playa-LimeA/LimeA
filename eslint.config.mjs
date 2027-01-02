@@ -7,6 +7,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 const browserFiles = [
+  'services/website/src/**/*.{ts,tsx}',
   'src/renderer/**/*.ts',
   'src/ui/**/*.{ts,tsx}',
   'src/plugins/renderer/**/*.ts',
@@ -79,6 +80,8 @@ export default defineConfig(
     'internal-docs/**',
     // 独立部署服务在自身目录运行质量检查。
     'services/oauth-relay/**',
+    'services/account/**',
+    'services/website/dist/**',
     // 本地独立角色库和插件工作区不进主仓库质量门禁。
     'LimeA-Characters/**',
     'LimeA-Plugins/**',
@@ -106,6 +109,7 @@ export default defineConfig(
     },
   },
   { files: ['packages/**/*.d.ts'], extends: [tseslint.configs.recommended] },
+  { files: ['services/website/**/*.{ts,tsx}'], extends: [tseslint.configs.recommended] },
   {
     files: [
       'src/**/*.{ts,tsx}',

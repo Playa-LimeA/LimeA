@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 260" preserveAspectRatio="none" fill="#fffde5" shape-rendering="crispEdges">
+  <defs>
+    <pattern id="stars" patternUnits="userSpaceOnUse" width="137" height="113">
+      <path d="M4 22h2v2H4zM76 54h2v2h-2zM127 40h2v2h-2zM32 73h3v3h-3zM100 97h3v3h-3z"/>
+      <path d="M98 17h2v2h-2zM30 9h2v2h-2zM63 94h1v1h-1zM124 70h2v2h-2zM46 51h2v2h-2z" opacity=".55"/>
+    </pattern>
+    <path id="shine" d="M-1-6h2v5h5v2H1v5h-2V1h-5v-2h5z"/>
+    <pattern id="block" width="21" height="24" patternUnits="userSpaceOnUse">
+      <path d="M0 0h4v4H0zM7 8h4v4H7zM14 16h4v4h-4z" fill="#ada0ff"/>
+      <path d="M0 16h4v4H0zM14 8h4v4h-4z" fill="#ffe399"/>
+    </pattern>
+    <path id="towers" d="M0 146h18v-10h3v10h9v35h18v79H0ZM49 260v-50h18v-26h5v-9h13v9h5v39h22v37ZM402 260v-44h16v-19h13v-10h3v10h13v63Zm50 0v-95h6v-6h12v-9h3v9h5v36h12v-59h6v-11h4v11h20v124Z"/>
+  </defs>
+  <path fill="url(#stars)" d="M0 0h520v235H0z"/>
+  <use href="#shine" x="137" y="65"/>
+  <use href="#shine" x="101" y="142"/>
+  <use href="#shine" x="380" y="46"/>
+  <use href="#shine" x="413" y="144"/>
+  <use href="#shine" x="301" y="21"/>
+  <g opacity=".55">
+    <path d="M43 97h41v3H43zM51 92h22v2H51zM13 103h74v2H13zM383 122h92v3h-92zM464 118h49v2h-49zM427 129h28v2h-28z" fill="#ffc5ee"/>
+    <path d="M344 65h9v-3h9v-3h9v-3h9v2h-8v3h-9v3h-9v3h-10Z"/>
+  </g>
+  <g fill="#b5a1ff" opacity=".5">
+    <path d="M0 216h36v-35h15v-32h21v46h24v-3h15v-18h14v29h19v-18h14v34h11v41H0ZM360 260v-35h30v-46h16v19h28v-52h29v65h32v49Z"/>
+  </g>
+  <use href="#towers" fill="#2f2d69"/>
+  <use href="#towers" fill="url(#block)" opacity=".6"/>
+  <path d="M3 157h20v4H3zM3 165h20v4H3zM455 176h18v3h-18zM455 182h18v3h-18z" fill="#71dff5"/>
+  <path d="M0 222h24v-10h12v-9h18v27h30v10h33v6h38v14H0ZM350 260v-12h32v-14h23v5h34v-29h38v10h24v-29h19v69Z" fill="#24234f"/>
+  <path d="M23 212h14v-3H23ZM437 210h41v-3h-41Z" fill="#fb98ec"/>
+  <path fill="#1a214a" d="M0 253h520v7H0Z"/>
+  <path fill="#a697ff" d="M0 251h520v2H0Z"/>
+</svg>

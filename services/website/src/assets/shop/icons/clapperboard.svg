@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="90" height="95" viewBox="-5 -7 90 95" class="sb-clap"
+     fill="#fff8e7" stroke="#263961" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .sb-clap .switch { display: none; cursor: pointer; }
+    .sb-clap:root .to-clap { display: inline; }
+    .sb-clap:root #sb-clap:target ~ .to-clap { display: none; }
+    .sb-clap:root #sb-clap:target ~ .to-idle { display: inline; }
+    .sb-clap .clap { transform-origin: 11px 33px; }
+    .sb-clap #sb-clap:target ~ .clap,
+    .sb-clap[data-clapping="true"] .clap,
+    .sb-clap[data-active="true"] .clap,
+    .sb-clap.clapped .clap,
+    [aria-pressed="true"] > .sb-clap .clap {
+      transform: rotate(16.3deg);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sb-clap .clap { transition: transform .22s cubic-bezier(.55, 0, .82, 1.25); }
+    }
+  </style>
+  <g id="sb-idle"/>
+  <g id="sb-clap"/>
+  <g class="board">
+    <path d="M10 34H70V65Q70 71 64 71H16Q10 71 10 65Z" fill="#ff7778"/>
+    <path d="M10 34H70V45H10Z"/>
+    <path d="M21 34L13 45H23L31 34ZM43 34L35 45H45L53 34ZM64 34L56 45H66L70 38V34Z" stroke="none" fill="#354974"/>
+    <path fill="#fff6ad" d="M40 65C21 55 36 48 40 54 45 48 58 55 40 65Z" stroke="none"/>
+  </g>
+  <g class="clap">
+    <path d="M10 34L6 22L64 5L68 17Z"/>
+    <path d="M12 20L24 29 34 26 22 17ZM33 14L45 23 55 20 43 11ZM54 8L66 17 68 16 64 5Z" stroke="none" fill="#354974"/>
+  </g>
+  <g class="hinge">
+    <circle cx="15" cy="35" r="3.5" fill="#ffcf4a"/>
+  </g>
+  <a class="switch to-clap" href="#sb-clap" aria-label="打板合拢">
+    <rect x="-5" y="-7" width="90" height="95" fill="transparent" stroke="none"/>
+  </a>
+  <a class="switch to-idle" href="#sb-idle" aria-label="抬起场记板">
+    <rect x="-5" y="-7" width="90" height="95" fill="transparent" stroke="none"/>
+  </a>
+</svg>

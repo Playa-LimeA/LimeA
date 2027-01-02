@@ -1,0 +1,74 @@
+@font-face {
+  font-family: 'ZCOOL KuaiLe';
+  src: url('/src/assets/zcool-kuaile.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'LimeA Hand';
+  src: url('./assets/limea-hand.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: Fredoka;
+  src: url('@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+:root {
+  font-family: Fredoka, 'ZCOOL KuaiLe', 'Microsoft YaHei', sans-serif;
+  color: #333657;
+  background: #fffdf5;
+  font-synthesis: none;
+  -webkit-tap-highlight-color: transparent;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+h1,
+h2,
+p {
+  margin: 0;
+}
+button {
+  display: block;
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  touch-action: manipulation;
+}
+button:focus-visible {
+  outline: 3px dashed #5558ce;
+  outline-offset: 4px;
+}
+button:active {
+  scale: 0.96;
+}
+img,
+svg {
+  display: block;
+  user-select: none;
+}
+.wordmark {
+  color: #5a65c6;
+  font:
+    400 1em/1.15 'LimeA Hand',
+    Fredoka,
+    sans-serif;
+  font-variant-ligatures: common-ligatures;
+  transform: rotate(-4deg);
+  filter: drop-shadow(0 3px 0 #38345824);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    transition: none !important;
+  }
+}

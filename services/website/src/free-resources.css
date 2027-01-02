@@ -1,0 +1,256 @@
+.resource-shelf {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 2vw, 26px);
+}
+.resource-avatars {
+  --tint: #c8baff;
+  --selection: #eee9ff;
+}
+.resource-journal {
+  --tint: #ffbfd2;
+  --selection: #ffe7eb;
+}
+.resource-icons {
+  --tint: #9ee3d4;
+  --selection: #ddf9ed;
+}
+.resource-shelf .shop-info {
+  border: 0;
+  margin: 0;
+  padding: 16px 1% 6px;
+}
+.resource-shelf .shop-arrow {
+  width: clamp(30px, 12cqi, 40px);
+  height: auto;
+  aspect-ratio: 1;
+}
+.resource-shelf .shop-item-name h2 {
+  font-size: clamp(17px, 7.2cqi, 26px);
+}
+.resource-shelf .shop-info p {
+  font-size: clamp(13px, 4.5cqi, 15px);
+  margin-top: 4px;
+}
+.shop :is(.resource-shelf, .resource-page) .shop-price {
+  background: #a9efcc;
+  color: #234740;
+  font-weight: 500;
+}
+.resource-shelf .shop-price {
+  font-size: clamp(14px, 5.6cqi, 19px);
+}
+.resource-art {
+  container-type: inline-size;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--plum);
+  border-radius: 14px;
+  aspect-ratio: 1.85;
+  background:
+    radial-gradient(#615ab325 3%, transparent 5%) center / 6% 11%,
+    var(--selection);
+  overflow: hidden;
+  isolation: isolate;
+}
+.product-print .resource-art {
+  aspect-ratio: 1.63;
+}
+.resource-art > div {
+  width: 100%;
+  position: relative;
+  transition: transform 0.22s ease-out;
+}
+.shop-card-link:hover .resource-art > div {
+  transform: scale(1.04);
+}
+.resource-portraits {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.resource-portraits img {
+  width: 32%;
+  rotate: -10deg;
+  filter: drop-shadow(0 0.9cqi #51449030);
+}
+.resource-portraits img:nth-child(2) {
+  width: 39%;
+  margin: -6% -5% 0;
+  z-index: 1;
+  rotate: 0deg;
+}
+.resource-portraits img:last-child {
+  rotate: 9deg;
+}
+.resource-portraits::before,
+.resource-portraits::after {
+  content: '';
+  position: absolute;
+  width: 10%;
+  aspect-ratio: 1;
+  background: url('./assets/home/twinkles.svg') center / contain no-repeat;
+}
+.resource-portraits::before {
+  left: 10%;
+  top: -13%;
+}
+.resource-portraits::after {
+  right: 9%;
+  bottom: -10%;
+}
+.resource-journal .resource-art {
+  background:
+    linear-gradient(#fff9 1px, transparent 1px) center / 7% 13%,
+    linear-gradient(90deg, #fff9 1px, transparent 1px) center / 7% 13%,
+    var(--selection);
+}
+.resource-art > .journal-print {
+  width: 63%;
+  margin-left: -7%;
+  rotate: -5deg;
+}
+.journal-print > div {
+  background: #fffefa;
+  box-shadow: 0 1.2cqi 0 #79517230;
+  border: 0.47cqi solid var(--plum);
+  padding: 2cqi;
+  font-size: 5cqi;
+  text-align: center;
+}
+.journal-print > div > img {
+  width: 100%;
+  aspect-ratio: 2;
+  object-fit: cover;
+  margin-bottom: 1.2cqi;
+}
+.journal-print::before {
+  content: '';
+  position: absolute;
+  width: 41%;
+  height: 14%;
+  left: 27%;
+  top: -5%;
+  rotate: 9deg;
+  background: repeating-linear-gradient(122deg, #ffdc6dee 0 2cqi, #fff199ee 2cqi 4cqi);
+}
+.journal-print > img {
+  position: absolute;
+  right: -23%;
+  bottom: -5%;
+  width: 38%;
+  rotate: 17deg;
+  filter: drop-shadow(0 0.85cqi #543b5438);
+}
+.resource-art > .icon-print {
+  width: 83%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3cqi;
+  rotate: -3deg;
+}
+.icon-print > img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  padding: 1.3cqi;
+  background: #fffefa;
+  border-radius: 26%;
+  box-shadow: 0 0.8cqi 0 #306d6242;
+}
+.icon-print > img:nth-child(3n) {
+  rotate: 9deg;
+}
+.resource-access {
+  grid-area: picker;
+  align-self: start;
+  min-width: 0;
+}
+.resource-install p {
+  margin-bottom: 8px;
+  font-size: 17px;
+}
+.resource-install > div,
+.resource-links,
+.resource-links a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.resource-install > div {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: var(--bar);
+  border: 2px dashed #bab1cb;
+  border-radius: 12px;
+  padding: 8px 8px 8px 14px;
+}
+.resource-install code {
+  color: var(--edge-ink);
+  font:
+    600 clamp(14px, 1.2vw, 17px)/1.6 Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.resource-install button {
+  padding: 10px 14px;
+  font-size: 16px;
+  border-radius: 8px;
+  background: var(--selection);
+}
+.resource-install button:hover {
+  background: var(--tint);
+}
+.resource-links {
+  margin-top: 18px;
+  gap: 14px;
+}
+.resource-links a {
+  flex: 1;
+  gap: 6px;
+  justify-content: center;
+  min-height: 49px;
+  font-size: clamp(17px, 1.65vw, 21px);
+  background: var(--bar);
+  border: 2px solid var(--plum);
+  box-shadow: 0 3px var(--plum);
+  border-radius: 12px;
+}
+.home .resource-links a:first-child {
+  color: white;
+  background: var(--purple);
+  border-color: var(--edge-ink);
+  box-shadow: 0 3px var(--edge-ink);
+}
+.resource-links img {
+  width: 1.35em;
+}
+.resource-links a:hover {
+  translate: 0 -2px;
+}
+@media (min-width: 761px) and (max-width: 960px) {
+  .resource-shelf .shop-card {
+    padding: 7px;
+  }
+  .resource-shelf .shop-arrow {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .resource-shelf {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+@media (max-width: 420px) {
+  .resource-install > div {
+    padding: 12px;
+  }
+  .resource-install button {
+    width: 100%;
+  }
+  .resource-links a {
+    font-size: 16px;
+  }
+}

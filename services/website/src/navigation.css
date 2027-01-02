@@ -1,0 +1,341 @@
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--bar);
+  border-bottom: 2px dashed #cec2d1;
+  color: #3a3557;
+  font:
+    700 16px/1.25 'Microsoft YaHei',
+    'PingFang SC',
+    sans-serif;
+}
+.nav-row,
+.brand,
+#main-nav,
+#main-nav a,
+.nav-tools,
+.round-button {
+  display: flex;
+  align-items: center;
+}
+.nav-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  height: calc(var(--nav-height) - 2px);
+  width: min(1180px, 94%);
+  margin: auto;
+  justify-content: space-between;
+}
+.brand {
+  justify-self: start;
+  gap: 8px;
+}
+.brand img {
+  width: 56px;
+  height: 56px;
+}
+.brand .wordmark {
+  font-size: 36px;
+  transform: rotate(-2deg);
+}
+#main-nav {
+  gap: clamp(8px, 1.55vw, 24px);
+}
+#main-nav a {
+  position: relative;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 clamp(8px, 1vw, 14px);
+  border: 2px solid transparent;
+  border-radius: 14px;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    translate 0.15s;
+}
+#main-nav img {
+  width: 24px;
+}
+#main-nav a[aria-current] {
+  color: white;
+  background: var(--purple);
+  border-color: var(--edge-ink);
+  box-shadow: 0 3px 0 var(--edge-ink);
+}
+#main-nav a:not([aria-current]):hover {
+  background: var(--wash);
+  translate: 0 -2px;
+}
+#main-nav .nav-glint {
+  position: absolute;
+  top: -8px;
+  right: -7px;
+  width: 18px;
+  fill: #ffda54;
+  stroke: #29234b;
+  stroke-width: 1.5;
+}
+.nav-tools {
+  justify-self: end;
+  gap: 14px;
+}
+.round-button {
+  width: 43px;
+  height: 43px;
+  justify-content: center;
+  border-radius: 50%;
+  background: white;
+  border: 2px solid #494261;
+  box-shadow: 0 3px 0 #494261;
+  transition:
+    background 0.15s,
+    translate 0.15s;
+}
+.round-button img,
+.round-button svg {
+  width: 26px;
+}
+.nav-account {
+  position: relative;
+}
+.account-button {
+  width: auto;
+  padding: 0 15px 0 11px;
+  border-radius: 32px;
+  gap: 7px;
+}
+.account-name {
+  max-width: 6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-button .account-avatar {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 50%;
+  background: var(--wash);
+}
+.account-button:has(.account-avatar) {
+  padding-left: 5px;
+}
+.nav-note {
+  position: absolute;
+  top: calc(100% + 15px);
+  right: 0;
+  width: max-content;
+  max-width: min(65vw, 280px);
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  padding: 12px 18px;
+  background: #fff5ca;
+  border: 2px solid #494261;
+  border-radius: 12px;
+  box-shadow: 0 3px 0 #494261;
+  font-size: 15px;
+}
+.nav-note button {
+  padding: 9px 12px;
+  border: 2px solid var(--plum);
+  border-radius: 10px;
+  background: var(--bar);
+}
+.nav-note button:hover {
+  background: var(--wash);
+}
+.nav-note form {
+  display: grid;
+  gap: 8px;
+}
+.nav-note input {
+  margin-top: 8px;
+  border-radius: 9px;
+  background: white;
+  border: 2px solid var(--plum);
+  padding: 7px;
+  font:
+    500 16px/1.4 'Microsoft YaHei',
+    sans-serif;
+  width: 100%;
+  color: inherit;
+}
+.nav-note button {
+  flex: none;
+}
+.profile-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.profile-row strong {
+  min-width: 0;
+}
+.profile-id {
+  letter-spacing: 0.06em;
+  user-select: all;
+}
+.profile-email {
+  font-weight: 500;
+  font-size: 14px;
+}
+.home .nav-note a {
+  color: var(--edge-ink);
+  width: fit-content;
+}
+.nav-note a:hover {
+  text-decoration: underline;
+}
+.nav-note [role='alert'] {
+  color: #a12447;
+}
+.nav-note::before {
+  content: '';
+  position: absolute;
+  right: 34px;
+  top: -7px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: inherit;
+  border: solid #494261;
+  border-width: 2px 0 0 2px;
+}
+.round-button:hover,
+.round-button[aria-expanded='true'] {
+  background: #fff3c4;
+  translate: 0 -2px;
+}
+.round-button:active {
+  translate: 0 2px;
+  box-shadow: 0 1px #494261;
+}
+.menu-toggle {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .nav-row {
+    width: 96%;
+    font-size: 15px;
+  }
+  .brand img {
+    width: 47px;
+    height: 47px;
+  }
+  .brand .wordmark {
+    font-size: 32px;
+  }
+  #main-nav {
+    gap: 8px;
+  }
+  #main-nav a {
+    padding: 0 9px;
+    gap: 5px;
+  }
+  #main-nav img {
+    width: 22px;
+  }
+  .nav-tools {
+    gap: 10px;
+  }
+}
+@media (max-width: 960px) {
+  .nav-row {
+    width: 92%;
+    display: flex;
+    gap: 12px;
+  }
+  .nav-tools {
+    margin-left: auto;
+  }
+  .menu-toggle {
+    display: flex;
+    order: 1;
+  }
+  .menu-toggle svg {
+    width: 20px;
+  }
+  #main-nav {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--bar);
+    padding: 15px 4% 22px;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 10px;
+    border-bottom: 2px dashed #cec2d1;
+    box-shadow: 0 12px 12px #48456618;
+    max-height: calc(100dvh - var(--nav-height));
+    overflow: auto;
+  }
+  #main-nav[data-expanded='false'] {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  #main-nav {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #main-nav a[href='#products'] {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+}
+@media (max-width: 540px) {
+  .nav-row {
+    gap: 8px;
+  }
+  .nav-tools {
+    gap: 8px;
+  }
+  .brand {
+    gap: 4px;
+  }
+  .brand img {
+    width: 40px;
+    height: 40px;
+  }
+  .brand .wordmark {
+    font-size: 28px;
+  }
+  .round-button:not(.account-button) {
+    width: 38px;
+  }
+  .round-button {
+    height: 38px;
+  }
+  .round-button img {
+    width: 23px;
+  }
+  .account-button {
+    padding: 0 10px 0 8px;
+    gap: 4px;
+    font-size: 14px;
+  }
+  .account-name {
+    max-width: clamp(3em, calc(92vw - 287px), 6em);
+  }
+  .account-button .account-avatar {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (max-width: 360px) {
+  .brand .wordmark {
+    font-size: 23px;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .nav-tools,
+  .nav-row {
+    gap: 6px;
+  }
+}

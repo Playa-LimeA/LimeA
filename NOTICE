@@ -8,7 +8,14 @@ LimeA 以 Apache-2.0 分发；分发本作品或其衍生作品时，须随附�
 AI 娘手账图标
 素材来源: AI 公寓与 AI 娘 Q 版头像定稿，角色形象设定参考 ZipZipPipe
 作者主页: https://space.bilibili.com/4168597
-使用范围: resources/app-icons 下的应用图标及对应预览，非官方品牌标志。
+使用范围: resources/app-icons 下的应用图标及对应预览，以及 services/website 下的角色头像和首页插画，非官方品牌标志。
+官网素材: 沿用 AI 娘 Q 版头像原稿。首页 12 张合照使用 Seedream 5.5 参考 AI 娘角色三视图绘制。纸胶带、流星与导航贴纸来自手账素材库。模型贴纸来自桌面端手账图标库，均为非官方插画。
+
+LimeA 官网字体
+Fredoka: Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+ZCOOL KuaiLe（官网字形子集）: Copyright 2018 The ZCOOL KuaiLe Project Authors (https://github.com/googlefonts/zcool-kuaile)
+许可 / License: SIL Open Font License 1.1
+完整声明: services/website/public/Fredoka-LICENSE.txt 和 services/website/public/ZCOOL-KuaiLe-LICENSE.txt
 
 Microsoft MXC
 许可 / License: MIT License

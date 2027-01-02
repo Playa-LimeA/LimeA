@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" class="sb-notify"
+     fill="none" stroke="#393359" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .sb-notify .switch { display: none; cursor: pointer; }
+    .sb-notify:root .to-ringing { display: inline; }
+    .sb-notify:root #sb-ringing:target ~ .to-ringing { display: none; }
+    .sb-notify:root #sb-ringing:target ~ .to-idle { display: inline; }
+    .sb-notify .bell, .sb-notify .clapper { transform-origin: 15.2px 6px; }
+    .sb-notify .badge { transform-origin: 24.2px 8.2px; }
+    @keyframes sb-bell-swing {
+      0%, 64%, 100% { transform: rotate(0deg); }
+      12% { transform: rotate(12deg); }
+      24% { transform: rotate(-10deg); }
+      36% { transform: rotate(7deg); }
+      48% { transform: rotate(-4deg); }
+    }
+    @keyframes sb-clapper-swing {
+      0%, 66%, 100% { transform: rotate(0deg); }
+      16% { transform: rotate(15deg); }
+      28% { transform: rotate(-13deg); }
+      40% { transform: rotate(9deg); }
+      52% { transform: rotate(-5deg); }
+    }
+    @keyframes sb-badge-pulse {
+      0%, 64%, 100% { transform: scale(1); }
+      20%, 42% { transform: scale(1.16); }
+      31% { transform: scale(.94); }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sb-notify #sb-ringing:target ~ .clapper,
+      .sb-notify[data-ringing="true"] .clapper,
+      .sb-notify[data-active="true"] .clapper,
+      .sb-notify.ringing .clapper,
+      [aria-pressed="true"] > .sb-notify .clapper {
+        animation: sb-clapper-swing var(--notify-speed, 1.5s) ease-in-out infinite;
+      }
+      .sb-notify #sb-ringing:target ~ .bell,
+      .sb-notify[data-ringing="true"] .bell,
+      .sb-notify[data-active="true"] .bell,
+      .sb-notify.ringing .bell,
+      [aria-pressed="true"] > .sb-notify .bell {
+        animation: sb-bell-swing var(--notify-speed, 1.5s) ease-in-out infinite;
+      }
+      .sb-notify #sb-ringing:target ~ .badge,
+      .sb-notify[data-ringing="true"] .badge,
+      .sb-notify[data-active="true"] .badge,
+      .sb-notify.ringing .badge,
+      [aria-pressed="true"] > .sb-notify .badge {
+        animation: sb-badge-pulse var(--notify-speed, 1.5s) ease-in-out infinite;
+      }
+    }
+  </style>
+  <g id="sb-idle"/>
+  <g id="sb-ringing"/>
+  <g class="clapper">
+    <circle cx="15.2" cy="26.2" r="3" fill="#ff947d"/>
+  </g>
+  <g class="bell">
+    <path d="M12.7 6.3 A2.5 2.5 0 0 1 17.7 6.3" stroke-width="2.2"/>
+    <path d="M15.2 6.4 C9.8 6.4 6.8 10.2 6.8 15.6 V18.8 L4.4 22.4 Q3.5 23.8 5.2 23.8 H25.2 Q26.9 23.8 26 22.4 L23.6 18.8 V15.6 C23.6 10.2 20.6 6.4 15.2 6.4 Z" fill="#ffd561"/>
+    <path d="M10.2 14.8 Q10.4 11 13.4 10" stroke="#fffaf0" stroke-width="1.9"/>
+  </g>
+  <g class="badge">
+    <circle cx="24.2" cy="8.2" r="4.4" fill="#ff8496"/>
+  </g>
+  <a class="switch to-ringing" href="#sb-ringing" aria-label="开始响铃动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+  <a class="switch to-idle" href="#sb-idle" aria-label="停止响铃动画">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+</svg>

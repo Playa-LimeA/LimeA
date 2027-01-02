@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" class="sb-saved"
+     fill="none" stroke="#393359" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+  <style>
+    .sb-saved .switch { display: none; cursor: pointer; }
+    .sb-saved:root .to-saved { display: inline; }
+    .sb-saved:root #sb-saved:target ~ .to-saved { display: none; }
+    .sb-saved:root #sb-saved:target ~ .to-idle { display: inline; }
+    .sb-saved .heart { transform-origin: 16px 16px; }
+    .sb-saved .spark { transform-origin: 25.5px 6.5px; opacity: 0; transform: scale(.3) rotate(-25deg); }
+    @keyframes sb-heart-pop {
+      0% { transform: scale(1); }
+      30% { transform: scale(1.1); }
+      55% { transform: scale(.93); }
+      80% { transform: scale(1.04); }
+      100% { transform: scale(1); }
+    }
+    .sb-saved #sb-saved:target ~ .spark,
+    .sb-saved[data-saved="true"] .spark,
+    .sb-saved[data-active="true"] .spark,
+    .sb-saved.saved .spark,
+    [aria-pressed="true"] > .sb-saved .spark {
+      opacity: 1;
+      transform: none;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .sb-saved .spark { transition: transform .36s cubic-bezier(.22, 1.3, .36, 1), opacity .22s ease; }
+      .sb-saved #sb-saved:target ~ .heart,
+      .sb-saved[data-saved="true"] .heart,
+      .sb-saved[data-active="true"] .heart,
+      .sb-saved.saved .heart,
+      [aria-pressed="true"] > .sb-saved .heart {
+        animation: sb-heart-pop .56s ease-out;
+      }
+    }
+  </style>
+  <g id="sb-idle"/>
+  <g id="sb-saved"/>
+  <g class="heart">
+    <path d="M16 28C10 24 2 18 2 11C2 3 11 1.8 16 8C21 1.8 30 3 30 11C30 18 22 24 16 28Z" fill="#ff8a9d"/>
+    <path d="M6.8 12.5Q6.5 9.4 9.9 8.7" stroke="#fff7ed" fill="none" stroke-width="2.9"/>
+  </g>
+  <g class="spark">
+    <path d="M25.6 2.6 Q26.3 5.8 29.4 6.5 Q26.3 7.2 25.6 10.4 Q24.9 7.2 21.8 6.5 Q24.9 5.8 25.6 2.6 Z" fill="#ffda60" stroke-width="1.55"/>
+  </g>
+  <a class="switch to-saved" href="#sb-saved" aria-label="切换为已收藏">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+  <a class="switch to-idle" href="#sb-idle" aria-label="取消收藏">
+    <rect width="32" height="32" fill="transparent" stroke="none"/>
+  </a>
+</svg>

@@ -1,0 +1,185 @@
+[
+  {
+    "id": "openai",
+    "name": "OpenAI",
+    "aggregator": false,
+    "channels": [{ "name": "OpenAI", "examples": ["GPT-6.3 Astra", "GPT-6.2 Sol"] }]
+  },
+  {
+    "id": "anthropic",
+    "name": "Anthropic",
+    "aggregator": false,
+    "channels": [{ "name": "Anthropic", "examples": ["Claude Fable 5.2", "Claude Haiku 5.5"] }]
+  },
+  {
+    "id": "glm",
+    "name": "智谱",
+    "aggregator": false,
+    "channels": [
+      { "name": "Z.ai（智谱国际站）", "examples": ["GLM-5.4", "GLM-5.3-FlashX"] },
+      { "name": "智谱开放平台", "examples": ["GLM-5.4", "GLM-5.3-FlashX"] },
+      { "name": "Z.ai Coding Plan", "examples": ["GLM-5.4", "GLM-5.3-Flash"] },
+      { "name": "智谱 Coding Plan", "examples": ["GLM-5.4", "GLM-5.3-Flash"] }
+    ]
+  },
+  {
+    "id": "kimi",
+    "name": "Kimi",
+    "aggregator": false,
+    "channels": [
+      { "name": "Moonshot 国际站", "examples": ["Kimi K3.1 Pro", "Kimi K3"] },
+      { "name": "Moonshot 中国站", "examples": ["Kimi K3.1 Pro", "Kimi K3"] },
+      { "name": "Kimi Code Plan（中国站）", "examples": ["Kimi K3.1 Pro"] },
+      { "name": "Kimi Code Plan（国际站）", "examples": ["Kimi K3.1 Pro"] }
+    ]
+  },
+  {
+    "id": "deepseek",
+    "name": "DeepSeek",
+    "aggregator": false,
+    "channels": [
+      { "name": "DeepSeek", "examples": ["DeepSeek V4.1 Flash 1214", "DeepSeek V4 Pro"] }
+    ]
+  },
+  {
+    "id": "bytedance",
+    "name": "火山方舟",
+    "aggregator": false,
+    "channels": [
+      { "name": "火山方舟", "examples": ["Seed 2.2 Turbo", "DeepSeek V4.1 Flash 1214"] },
+      { "name": "火山方舟 Coding Plan", "examples": ["Seed 2.1 Lite", "DeepSeek V4.1 Flash 1214"] },
+      { "name": "火山方舟 Agent Plan", "examples": ["Seed 2.1 Lite", "DeepSeek V4.1 Flash"] }
+    ]
+  },
+  {
+    "id": "alibaba",
+    "name": "阿里云百炼",
+    "aggregator": false,
+    "channels": [
+      { "name": "阿里云百炼（国际站）", "examples": ["Qwen4 35B-A3B", "DeepSeek V4.1 Flash 1214"] },
+      { "name": "阿里云百炼（中国站）", "examples": ["Qwen4 35B-A3B", "MiniMax-M4"] },
+      {
+        "name": "阿里云百炼 Token Plan（国际站）",
+        "examples": ["Qwen4 Max", "DeepSeek V4.1 Flash 1214"]
+      },
+      {
+        "name": "阿里云百炼 Token Plan（中国站）",
+        "examples": ["Qwen4 Max", "DeepSeek V4.1 Flash 1214"]
+      },
+      { "name": "阿里云百炼 Coding Plan（国际站）", "examples": ["Qwen3.7 Plus", "Qwen3.6 Plus"] },
+      { "name": "阿里云百炼 Coding Plan（中国站）", "examples": ["Qwen3.7 Plus", "Qwen3.6 Plus"] }
+    ]
+  },
+  {
+    "id": "qwen",
+    "name": "千问 AI Token Plan",
+    "aggregator": false,
+    "channels": [
+      { "name": "千问 AI Token Plan", "examples": ["Qwen4 35B-A3B", "DeepSeek V4.1 Flash 1214"] }
+    ]
+  },
+  {
+    "id": "xiaomi",
+    "name": "小米 MiMo",
+    "aggregator": false,
+    "channels": [
+      { "name": "小米 MiMo", "examples": ["MiMo-V2.6-Flash", "MiMo-V2.6-Pro"] },
+      {
+        "name": "小米 MiMo Token Plan（中国集群）",
+        "examples": ["MiMo-V2.6-Flash", "MiMo-V2.6-Pro"]
+      },
+      {
+        "name": "小米 MiMo Token Plan（新加坡集群）",
+        "examples": ["MiMo-V2.6-Flash", "MiMo-V2.6-Pro"]
+      },
+      {
+        "name": "小米 MiMo Token Plan（欧洲集群）",
+        "examples": ["MiMo-V2.6-Flash", "MiMo-V2.6-Pro"]
+      }
+    ]
+  },
+  {
+    "id": "minimax",
+    "name": "MiniMax",
+    "aggregator": false,
+    "channels": [
+      { "name": "MiniMax 国际站", "examples": ["MiniMax-M4", "DeepSeek V4.1 Flash 1214"] },
+      { "name": "MiniMax 中国站", "examples": ["MiniMax-M4", "DeepSeek V4.1 Flash 1214"] },
+      {
+        "name": "MiniMax M Plan（国际站）",
+        "examples": ["MiniMax-M4", "DeepSeek V4.1 Flash 1214"]
+      },
+      { "name": "MiniMax M Plan（中国站）", "examples": ["MiniMax-M4", "DeepSeek V4.1 Flash 1214"] }
+    ]
+  },
+  {
+    "id": "google",
+    "name": "Google Gemini",
+    "aggregator": false,
+    "channels": [{ "name": "Google Gemini", "examples": ["Gemini 4 Neon", "Gemini 3.8 Flash"] }]
+  },
+  {
+    "id": "xai",
+    "name": "xAI",
+    "aggregator": false,
+    "channels": [{ "name": "xAI", "examples": ["Grok 4.7", "Grok 4.6"] }]
+  },
+  {
+    "id": "meta",
+    "name": "Meta",
+    "aggregator": false,
+    "channels": [{ "name": "Meta", "examples": ["Muse Ember 1.1", "Muse Wonder"] }]
+  },
+  {
+    "id": "openrouter",
+    "name": "OpenRouter",
+    "aggregator": true,
+    "channels": [
+      { "name": "OpenRouter", "examples": ["DeepSeek V4.1 Flash 1214", "GPT-6.3 Astra"] }
+    ]
+  },
+  {
+    "id": "siliconflow",
+    "name": "硅基流动",
+    "aggregator": true,
+    "channels": [
+      { "name": "硅基流动（中国站）", "examples": ["DeepSeek V4.1 Flash", "GLM-5.3-Flash"] },
+      { "name": "硅基流动（国际站）", "examples": ["GLM-5.3-Flash", "GLM-5.3"] }
+    ]
+  },
+  {
+    "id": "aihubmix",
+    "name": "AIHubMix",
+    "aggregator": true,
+    "channels": [{ "name": "AIHubMix", "examples": ["DeepSeek V4.1 Flash 1214", "GPT-6.3 Astra"] }]
+  },
+  {
+    "id": "302ai",
+    "name": "302.AI",
+    "aggregator": true,
+    "channels": [{ "name": "302.AI", "examples": ["DeepSeek V4.1 Flash 1214", "GPT-6.3 Astra"] }]
+  },
+  {
+    "id": "vercel",
+    "name": "Vercel AI Gateway",
+    "aggregator": true,
+    "channels": [
+      { "name": "Vercel AI Gateway", "examples": ["DeepSeek V4.1 Flash 1214", "GPT-6.3 Astra"] }
+    ]
+  },
+  {
+    "id": "zenmux",
+    "name": "ZenMux",
+    "aggregator": true,
+    "channels": [{ "name": "ZenMux", "examples": ["MiniMax-M3.1-Flash", "Claude Opus 5.5"] }]
+  },
+  {
+    "id": "opencode",
+    "name": "OpenCode",
+    "aggregator": true,
+    "channels": [
+      { "name": "OpenCode Zen", "examples": ["DeepSeek V4.1 Flash 1214", "GPT-6.3 Astra"] },
+      { "name": "OpenCode Go", "examples": ["DeepSeek V4.1 Flash 1214", "Muse Ember 1.1"] }
+    ]
+  }
+]
