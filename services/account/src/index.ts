@@ -27,7 +27,7 @@ const nickname = z
   );
 const password = z.string().refine((value) => {
   const size = [...value].length;
-  return size >= 15 && size <= 128 && !!value.trim();
+  return size >= 8 && size <= 128 && !!value.trim();
 });
 const passwordRequest = z.strictObject({
   password,

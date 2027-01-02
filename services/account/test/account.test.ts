@@ -211,6 +211,44 @@ describe('登录与会话', () => {
 });
 
 describe('密码账号', () => {
+  it.each(['register', 'reset'] as const)(
+    '%s 按码点计数，7 位拒绝，8 位可设置并登录',
+    async (purpose) => {
+      const email = 'length@example.com';
+      if (purpose === 'reset') {
+        await register(email);
+        later(store.RESEND_DELAY + 1);
+      }
+      const { data } = await requestCode(email, {}, purpose);
+      const path = purpose === 'register' ? '/v1/registrations' : '/v1/password-resets';
+      const submit = (value: string) =>
+        call(path, {
+          body: { challengeId: data.challengeId, code: sent.at(-1)!.code, password: value },
+        });
+      for (const invalid of ['LimeA7🐳', ' '.repeat(8), 'x'.repeat(129)]) {
+        expect((await submit(invalid)).data.error).toBe('invalid_request');
+      }
+      const attempts = await env.DB.prepare('SELECT attempts FROM challenges WHERE id = ?')
+        .bind(data.challengeId)
+        .first('attempts');
+      expect(attempts).toBe(0);
+      const value = 'LimeA77🐳';
+      const created = await submit(value);
+      expect(created.status).toBe(200);
+      expect((await login(created.data.userId, value)).status).toBe(200);
+    },
+  );
+
+  it('允许设置并使用 128 个字符的密码', async () => {
+    const { data } = await requestCode();
+    const value = '🐳'.repeat(128);
+    const result = await call('/v1/registrations', {
+      body: { challengeId: data.challengeId, code: sent[0].code, password: value },
+    });
+    expect(result.status).toBe(200);
+    expect((await login(result.data.userId, value)).status).toBe(200);
+  });
+
   it('密码计算不可用时返回 503，不签发会话或覆盖原密码，恢复后可重试', async () => {
     const email = 'rpc-test@example.com';
     await register(email);

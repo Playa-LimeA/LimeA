@@ -25,7 +25,7 @@
 | `PATCH /v1/me`                | 会话凭据、`nickname`                                                      | `nickname`                       |
 | `DELETE /v1/sessions/current` | 会话凭据                                                                  | 204                              |
 
-用户信息包含 `userId`（字符串）、`nickname`、`email`、`hasPassword` 和 `expiresAt`。时间均为 Unix 毫秒。邮箱会去掉首尾空白并转为小写。密码按原文校验，设置时要求 15 至 128 个 Unicode 码点，不能全为空白。昵称去除首尾空白后为 1 至 24 个码点，注册时留空则显示「青柠」加 ID 后四位。
+用户信息包含 `userId`（字符串）、`nickname`、`email`、`hasPassword` 和 `expiresAt`。时间均为 Unix 毫秒。邮箱会去掉首尾空白并转为小写。密码按原文校验，设置时要求 8 至 128 个 Unicode 码点，不能全为空白。昵称去除首尾空白后为 1 至 24 个码点，注册时留空则显示「青柠」加 ID 后四位。
 
 注册和找回密码都需要先获取图形验证码，再申请对应用途的邮件验证码。这两个操作不会签发会话。`POST /v1/sessions` 不再支持验证码。发码时不透露邮箱是否注册，只有邮箱验证成功后才提示重复注册或账号不存在。
 

@@ -18,6 +18,10 @@ import star from './assets/shooting-star.svg';
 import spark from './assets/home/twinkles.svg';
 import './login-page.css';
 
+const minPasswordLength = 8;
+const maxPasswordLength = 128;
+const passwordLengthHint = `${minPasswordLength} 至 ${maxPasswordLength} 个字符`;
+
 const messages: Record<string, string> = {
   captcha_invalid: '图形验证码有误或已过期，请输入新图中的字符。',
   code_invalid: '邮箱验证码有误或已失效，请核对最新的验证码。',
@@ -71,7 +75,7 @@ function PasswordField({
         required
         autoComplete={create ? 'new-password' : 'current-password'}
         maxLength={256}
-        placeholder={create ? '15 至 128 个字符' : '请输入密码'}
+        placeholder={create ? passwordLengthHint : '请输入密码'}
         readOnly={busy}
         value={value}
         onChange={(event) => change(event.target.value)}
@@ -314,8 +318,9 @@ function EmailForm({
     setError('');
     try {
       if (challenge) {
-        if ([...password].length < 15 || [...password].length > 128 || !password.trim()) {
-          setError('密码需要 15 至 128 个字符，可以使用一句好记的话。');
+        const length = [...password].length;
+        if (length < minPasswordLength || length > maxPasswordLength || !password.trim()) {
+          setError(`密码需要 ${passwordLengthHint}，不能全是空格。`);
           return;
         }
         if ([...nickname.trim()].length > 24) {
