@@ -5,7 +5,8 @@ import { ApiError, readBody, readCookie, sessionCookie } from './http.ts';
 import { sendCode } from './mailer.ts';
 import * as store from './store.ts';
 import * as identity from './identity.ts';
-import { hashPassword, verifyPassword } from './password.ts';
+import { withPasswordObject } from './password-object.ts';
+export { PasswordObject } from './password-object.ts';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const codeRequest = z.strictObject({
@@ -125,7 +126,9 @@ async function route(request: Request, env: Ready, web: boolean): Promise<Reply>
     const expected = await store.claimAttempt(env.DB, input.challengeId, purpose, now);
     if (!matches(expected, await hmac(env.CODE_KEY, input.challengeId + input.code)))
       throw new ApiError('code_invalid');
-    const hash = await hashPassword(input.password);
+    const hash = await withPasswordObject(env, 'challenge:' + input.challengeId, (object) =>
+      object.hash(input.password),
+    );
     const name = 'nickname' in input && typeof input.nickname === 'string' ? input.nickname : null;
     const result =
       purpose === 'register'
@@ -137,14 +140,17 @@ async function route(request: Request, env: Ready, web: boolean): Promise<Reply>
   if (method === 'POST' && path === '/v1/sessions') {
     const { identifier, password } = await readBody(request, sessionRequest);
     const user = await identity.findCredentials(env.DB, identifier);
+    const accountKey = await hmac(env.IP_KEY, 'login-account:' + (user?.id ?? identifier));
     const allowed = await identity.allowLogin(
       env.DB,
       await hmac(env.IP_KEY, 'login-ip:' + ip),
-      await hmac(env.IP_KEY, 'login-account:' + (user?.id ?? identifier)),
+      accountKey,
       now,
     );
     if (!allowed) throw new ApiError('rate_limited', 429);
-    const valid = await verifyPassword(password, user?.password_hash ?? null);
+    const valid = await withPasswordObject(env, 'login:' + accountKey, (object) =>
+      object.verify(password, user?.password_hash ?? null),
+    );
     if (!valid || !user?.password_hash) throw new ApiError('invalid_credentials', 401);
     const token = randomToken();
     const session = await identity.openSession(

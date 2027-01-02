@@ -6,9 +6,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { CAPTCHA_ALPHABET, CAPTCHA_LENGTH, drawCaptcha } from '../src/captcha.ts';
 import { hmac } from '../src/crypto.ts';
 import * as identity from '../src/identity.ts';
-const password = 'test passphrase for the account fixture';
+import worker from '../src/index.ts';
 import * as store from '../src/store.ts';
 
+const password = 'test passphrase for the account fixture';
 const base = 'https://account.example';
 const website = 'https://playalimea.cn';
 const network = setupNetwork();
@@ -210,6 +211,48 @@ describe('登录与会话', () => {
 });
 
 describe('密码账号', () => {
+  it('密码计算不可用时返回 503，不签发会话或覆盖原密码，恢复后可重试', async () => {
+    const email = 'rpc-test@example.com';
+    await register(email);
+    const broken = {
+      ...env,
+      PASSWORDS: {
+        getByName() {
+          const fail = async () => {
+            throw new Error('RPC failed');
+          };
+          return { hash: fail, verify: fail };
+        },
+      } as unknown as Env['PASSWORDS'],
+    };
+    const unavailable = async (path: string, body: object) => {
+      const response = await worker.fetch(
+        new Request(base + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+        broken,
+      );
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: 'unavailable' });
+      expect(response.headers.has('set-cookie')).toBe(false);
+    };
+    await unavailable('/v1/sessions', { identifier: email, password });
+    expect(await env.DB.prepare('SELECT COUNT(*) FROM sessions').first('COUNT(*)')).toBe(0);
+    later(61_000);
+    const { data } = await requestCode(email, {}, 'reset');
+    const reset = {
+      challengeId: data.challengeId,
+      code: sent.at(-1)!.code,
+      password: password + ' new',
+    };
+    await unavailable('/v1/password-resets', reset);
+    expect((await login(email)).status).toBe(200);
+    expect((await call('/v1/password-resets', { body: reset })).status).toBe(200);
+    expect((await login(email, reset.password)).status).toBe(200);
+  });
+
   it('分配固定数字 ID，ID 与邮箱均可登录，昵称只可由本人改且允许重名', async () => {
     const { data: created } = await register();
     expect(created.userId).toMatch(/^[1-9]\d{7}$/);

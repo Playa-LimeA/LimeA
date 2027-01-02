@@ -31,9 +31,30 @@ pnpm run deploy:dry-run
 
 ## 运行资源
 
-当前配置使用 Workers 中的 `node:crypto` 执行 scrypt。使用独立的免费档 Worker 和虚构数据实测，注册、登录、重设密码的密码计算各 6 次，全部成功。Cloudflare 记录的单次 CPU 用量为 123 至 210 毫秒，平均约 138 毫秒。测试未连接正式数据库，也未发送邮件。
+入口 Worker 完成限流和验证码检查后，通过 `PASSWORDS` 调用同一服务中的 `PasswordObject`。对象用 `node:crypto` 执行 scrypt，不保存密码或账号数据。密码记录继续存放在 D1，已有哈希可以直接使用。注册与重置按验证请求分配对象，登录按账号分配对象，避免所有用户排同一队。
 
-[Workers 免费档](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)每次 HTTP 请求的 CPU 额度为 10 毫秒，持续超限可能导致请求被终止。公开上线前应选择计算资源充足的运行环境，并在预发布环境验证完整的注册、登录和重置流程。请保留密码哈希强度。
+[Workers 免费档](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)每次 HTTP 请求的 CPU 额度为 10 毫秒。此前单独测试密码计算，18 次平均用时约 138 毫秒 CPU。[Durable Objects](https://developers.cloudflare.com/durable-objects/platform/limits/) 默认每次有 30 秒 CPU 时间，另有[请求数和运行时长额度](https://developers.cloudflare.com/durable-objects/platform/pricing/)。入口 CPU、对象 CPU、端到端耗时应分别观察。
+
+发布前运行 `pnpm build` 和 `pnpm run deploy:dry-run`，确认 `PASSWORDS` 绑定到当前服务的 `PasswordObject`，并保留 [cf 配置](cloudflare.config.ts)中 SQLite 类型的对象导出。首次发布需要创建这个对象类。它不需要新的 D1 表。若从旧版邮箱验证码服务升级，仍须按上文应用 `0002`。
+
+### 免费档实测（2027-01-02）
+
+使用临时 Worker、SQLite 类型的 Durable Object、独立 D1 和独立限流命名空间。测试入口仅对持有临时凭据的客户端开放。浏览器加载本地构建的官网，域名替换为测试地址。图形验证码使用预设测试值，邮件投递替换为测试收件箱。邮箱验证码生成、校验、限流、密码计算、会话和数据库请求均在云端执行。未测试真实邮件投递或生产域名。
+
+浏览器跑通注册、ID 回填与登录、返回商品页、修改昵称、刷新、退出、邮箱登录和找回密码。重设密码后，旧 Cookie 和旧密码被拒绝，ID 与昵称不变。
+
+下表统计测试客户端到 Cloudflare TPE 节点的 `POST /v1/sessions` 耗时，单位为毫秒。每次成功后另行核对 Cookie 对应的账号并退出，这两次请求不计入耗时。每轮遵守现有限流窗口，ID 和邮箱混合使用，P95 按最近秩取值。
+
+| 同时请求 | 场景     | 成功 / 总数 | 平均 |  P95 | 最慢 |
+| -------- | -------- | ----------: | ---: | ---: | ---: |
+| 1        | 串行     |       3 / 3 |  710 |  935 |  935 |
+| 2        | 不同账号 |       6 / 6 |  757 | 1374 | 1374 |
+| 4        | 不同账号 |     12 / 12 |  767 | 1213 | 1213 |
+| 8        | 不同账号 |     24 / 24 |  859 | 1297 | 1863 |
+| 16       | 不同账号 |     16 / 16 | 1109 | 1901 | 1901 |
+| 8        | 同一账号 |       8 / 8 | 2686 | 3240 | 3240 |
+
+69 次成功登录按请求 ID 关联到 Cloudflare 的入口日志，入口 CPU 平均 2.9 毫秒、P95 为 5 毫秒、最高 10 毫秒。此数值不包括对象内的 scrypt 运算。同账号第 9 次另测，按预期返回 429，其他账号仍可登录。以上为短时样本，16 并发仅一轮，不能推算持续吞吐量。测试资源已清理。
 
 ## 首次部署
 
